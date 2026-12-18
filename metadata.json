@@ -1,0 +1,6 @@
+{
+  "name": "AdvocateDesk",
+  "description": "Mobile-first offline practice management app for Indian advocates with eCourts CNR tracking, court diary with clash alerts, clients, PDF document scanning, reminders, and Bangla/English/Hindi support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

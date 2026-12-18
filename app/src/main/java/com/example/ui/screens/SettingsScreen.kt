@@ -1,0 +1,526 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Gavel
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Policy
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.core.i18n.AppLanguage
+import com.example.core.i18n.LocalAppStrings
+import com.example.data.local.entity.AuditLogEntity
+import com.example.data.local.entity.NotificationChannelType
+import com.example.ui.ChamberDashboardData
+import java.io.File
+
+@Composable
+fun SettingsScreen(
+    state: ChamberDashboardData,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onDarkModeChange: (Boolean) -> Unit,
+    onSetPin: (String?) -> Unit,
+    onBiometricToggle: (Boolean) -> Unit,
+    onEscalationChannelChange: (NotificationChannelType) -> Unit,
+    onSaveThirdPartyApi: (Boolean, String, String) -> Unit,
+    onUpdateProfile: (String, String, String, String, String, Uri?) -> Unit,
+    onExportBackup: () -> Unit,
+    onRestoreBackup: (Uri) -> Unit,
+    onResetAllData: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    val settings = state.settings
+
+    var showPinDialog by remember { mutableStateOf(false) }
+    var showApiDialog by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
+    var showAuditDialog by remember { mutableStateOf(false) }
+    var showPolicyDialog by remember { mutableStateOf(false) }
+    var showTermsDialog by remember { mutableStateOf(false) }
+    var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var notificationStatusNote by remember { mutableStateOf<String?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationStatusNote = if (granted) "Notification permission granted" else "Notifications denied — reminders will still log in-app"
+    }
+
+    val restoreFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) onRestoreBackup(uri)
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Profile Summary Card
+        item {
+            Card(
+                onClick = { showProfileDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(strings.profileLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Text(state.currentUser?.fullName ?: "Advocate", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${state.chamber?.name.orEmpty()} • ${state.currentUser?.barEnrollmentNo.orEmpty()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    state.currentUser?.signaturePath?.let { path ->
+                        val f = File(path)
+                        if (f.exists()) {
+                            AsyncImage(
+                                model = f,
+                                contentDescription = strings.signatureCaptured,
+                                modifier = Modifier.size(64.dp, 36.dp).clip(RoundedCornerShape(6.dp)),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Language Card (Bangla, English, Hindi)
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(strings.languageLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppLanguage.entries.forEach { lang ->
+                            FilterChip(
+                                selected = settings.language == lang,
+                                onClick = { onLanguageChange(lang) },
+                                label = { Text(lang.nativeName) },
+                                modifier = Modifier.testTag("lang_${lang.code}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Appearance & Security Card
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(strings.darkModeLabel, style = MaterialTheme.typography.bodyLarge)
+                        Switch(
+                            checked = settings.darkMode,
+                            onCheckedChange = onDarkModeChange,
+                            modifier = Modifier.testTag("dark_mode_switch"),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.appLockLabel, style = MaterialTheme.typography.bodyLarge)
+                        }
+                        TextButton(onClick = { showPinDialog = true }) {
+                            Text(if (settings.isAppLockEnabled) "Change / Off" else "Set PIN")
+                        }
+                    }
+                    if (settings.isAppLockEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(strings.unlockWithBiometrics, style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = settings.biometricEnabled, onCheckedChange = onBiometricToggle)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Notifications & Escalation Card
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Notifications, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.notificationEscalationLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        NotificationChannelType.entries.forEach { ch ->
+                            FilterChip(
+                                selected = settings.defaultEscalationChannel == ch,
+                                onClick = { onEscalationChannelChange(ch) },
+                                label = { Text(ch.name) },
+                            )
+                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        OutlinedButton(onClick = { notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+                            Text("Grant Notification Permission")
+                        }
+                    }
+                    if (notificationStatusNote != null) {
+                        Text(notificationStatusNote!!, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+
+        // 3rd-Party API Adapter + Backup & Restore
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { showApiDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("${strings.thirdPartyApiLabel}: ${if (settings.thirdPartyApiEnabled) "Enabled" else "Disabled (Default)"}")
+                    }
+                    OutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth().testTag("export_backup_btn")) {
+                        Icon(Icons.Filled.Backup, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.backupExportLabel)
+                    }
+                    OutlinedButton(
+                        onClick = { restoreFileLauncher.launch(arrayOf("application/json", "*/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Filled.Restore, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.restoreBackupLabel)
+                    }
+                }
+            }
+        }
+
+        // Compliance, Audit Log, Privacy Policy & Terms
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(8.dp)) {
+                    TextButton(onClick = { showAuditDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.History, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("${strings.auditLogLabel} (${state.auditLogs.size})")
+                    }
+                    TextButton(onClick = { showPolicyDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Shield, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.privacyPolicyLabel)
+                    }
+                    TextButton(onClick = { showTermsDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Policy, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.termsLabel)
+                    }
+                    TextButton(
+                        onClick = { showResetConfirmDialog = true },
+                        modifier = Modifier.fillMaxWidth().testTag("reset_all_data_btn"),
+                    ) {
+                        Icon(
+                            Icons.Filled.DeleteForever,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Clear All Data & Start Fresh", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+    }
+
+    if (showPinDialog) {
+        PinSetupDialog(
+            hasPin = settings.isAppLockEnabled,
+            onDismiss = { showPinDialog = false },
+            onSavePin = { pin ->
+                onSetPin(pin)
+                showPinDialog = false
+            },
+        )
+    }
+
+    if (showApiDialog) {
+        ThirdPartyApiDialog(
+            enabled = settings.thirdPartyApiEnabled,
+            baseUrl = settings.thirdPartyApiBaseUrl,
+            apiKey = settings.thirdPartyApiKey,
+            onDismiss = { showApiDialog = false },
+            onSave = { en, url, key ->
+                onSaveThirdPartyApi(en, url, key)
+                showApiDialog = false
+            },
+        )
+    }
+
+    if (showProfileDialog) {
+        EditProfileDialog(
+            state = state,
+            onDismiss = { showProfileDialog = false },
+            onSave = { name, bar, court, areas, chamberName, sigUri ->
+                onUpdateProfile(name, bar, court, areas, chamberName, sigUri)
+                showProfileDialog = false
+            },
+        )
+    }
+
+    if (showAuditDialog) {
+        AuditLogDialog(logs = state.auditLogs, onDismiss = { showAuditDialog = false })
+    }
+
+    if (showResetConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmDialog = false },
+            title = { Text("Clear All Chamber Data?") },
+            text = { Text("This deletes all local cases, clients, hearings, notes, and settings so AdvocateDesk starts completely fresh.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showResetConfirmDialog = false
+                        onResetAllData()
+                    }
+                ) { Text("Clear & Start Fresh") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmDialog = false }) { Text(strings.cancel) }
+            },
+        )
+    }
+
+    if (showPolicyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPolicyDialog = false },
+            title = { Text(strings.privacyPolicyLabel) },
+            text = {
+                Text(
+                    "AdvocateDesk Privacy & DPDP Act 2023 Policy:\n\n" +
+                        "1. Advocate-Client Confidentiality: All case files, client records, notes, and scanned PDFs remain strictly private to your chamber. Data is NEVER shared, sold, or used for advertising or model training.\n" +
+                        "2. Local Encryption & Isolation: Every table enforces strict chamber_id isolation with soft delete.\n" +
+                        "3. Your Rights (DPDP Act 2023): You may export a full JSON backup or request complete deletion of chamber records at any time."
+                )
+            },
+            confirmButton = { TextButton(onClick = { showPolicyDialog = false }) { Text("Close") } },
+        )
+    }
+
+    if (showTermsDialog) {
+        AlertDialog(
+            onDismissRequest = { showTermsDialog = false },
+            title = { Text(strings.termsLabel) },
+            text = {
+                Text(
+                    "Terms of Use & Bar Council of India Compliance:\n\n" +
+                        "1. No Advertising or Solicitation: In strict compliance with Rule 36 of the Bar Council of India Rules, AdvocateDesk contains no public advocate directories, client ratings, or lead marketplaces.\n" +
+                        "2. eCourts Compliance: Official eCourts CNR lookups open in an interactive WebView where the advocate personally solves the CAPTCHA. No automated scraping or CAPTCHA bypass is included.\n" +
+                        "3. Courtroom Audio Caution: Do not record court proceedings or calls without explicit consent and adherence to court rules."
+                )
+            },
+            confirmButton = { TextButton(onClick = { showTermsDialog = false }) { Text("Close") } },
+        )
+    }
+}
+
+@Composable
+private fun PinSetupDialog(
+    hasPin: Boolean,
+    onDismiss: () -> Unit,
+    onSavePin: (String?) -> Unit,
+) {
+    var pin by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("4-Digit Chamber PIN") },
+        text = {
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) pin = it },
+                label = { Text("Enter 4-digit PIN") },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onSavePin(pin) }, enabled = pin.length == 4) { Text("Save PIN") }
+        },
+        dismissButton = {
+            Row {
+                if (hasPin) {
+                    TextButton(onClick = { onSavePin(null) }) { Text("Disable Lock") }
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ThirdPartyApiDialog(
+    enabled: Boolean,
+    baseUrl: String,
+    apiKey: String,
+    onDismiss: () -> Unit,
+    onSave: (Boolean, String, String) -> Unit,
+) {
+    var isEn by remember { mutableStateOf(enabled) }
+    var url by remember { mutableStateOf(baseUrl) }
+    var key by remember { mutableStateOf(apiKey) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("3rd-Party Court API Config") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Enable Adapter")
+                    Switch(checked = isEn, onCheckedChange = { isEn = it })
+                }
+                OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Base URL") }, singleLine = true)
+                OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API Key / Token") }, singleLine = true)
+            }
+        },
+        confirmButton = { Button(onClick = { onSave(isEn, url, key) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun EditProfileDialog(
+    state: ChamberDashboardData,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String, String, Uri?) -> Unit,
+) {
+    var name by remember { mutableStateOf(state.currentUser?.fullName.orEmpty()) }
+    var bar by remember { mutableStateOf(state.currentUser?.barEnrollmentNo.orEmpty()) }
+    var court by remember { mutableStateOf(state.currentUser?.primaryCourt.orEmpty()) }
+    var areas by remember { mutableStateOf(state.currentUser?.practiceAreas.orEmpty()) }
+    var chamber by remember { mutableStateOf(state.chamber?.name.orEmpty()) }
+    var sigUri by remember { mutableStateOf<Uri?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) sigUri = uri
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Advocate Profile") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") }, singleLine = true)
+                OutlinedTextField(value = bar, onValueChange = { bar = it }, label = { Text("Bar Enrollment No.") }, singleLine = true)
+                OutlinedTextField(value = court, onValueChange = { court = it }, label = { Text("Primary Court") }, singleLine = true)
+                OutlinedTextField(value = areas, onValueChange = { areas = it }, label = { Text("Practice Areas") }, singleLine = true)
+                OutlinedTextField(value = chamber, onValueChange = { chamber = it }, label = { Text("Chamber Name") }, singleLine = true)
+                OutlinedButton(onClick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) {
+                    Icon(Icons.Filled.Draw, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (sigUri != null) "New signature selected" else "Update Signature Image")
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(name, bar, court, areas, chamber, sigUri) }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun AuditLogDialog(logs: List<AuditLogEntity>, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chamber Audit Log") },
+        text = {
+            LazyColumn(
+                modifier = Modifier.height(320.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(logs, key = { it.id }) { log ->
+                    Column {
+                        Text("${log.action} • ${log.entityType}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("${log.actorName}: ${log.details}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
