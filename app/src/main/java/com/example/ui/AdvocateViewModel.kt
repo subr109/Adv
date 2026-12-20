@@ -28,13 +28,10 @@ import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.UserEntity
 import com.example.data.preferences.AppSettingsState
 import com.example.documents.PdfScannerHelper
+import com.example.documents.PendingPdfAttachment
 import com.example.domain.ClashDetector
-import com.example.domain.CourtCasePayload
-import com.example.domain.CourtFetchResult
-import com.example.domain.EcourtsWebViewCourtProvider
 import com.example.domain.HearingClash
-import com.example.domain.ManualCourtDataProvider
-import com.example.domain.ThirdPartyCourtApiProvider
+import com.example.domain.IndiaCourtDirectory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -71,14 +68,6 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     private val app = application as AdvocateDeskApp
     private val prefs = app.preferences
     private val repo = app.repository
-
-    val ecourtsProvider = EcourtsWebViewCourtProvider()
-    val manualProvider = ManualCourtDataProvider()
-    val thirdPartyProvider = ThirdPartyCourtApiProvider(
-        isEnabled = { uiState.value.settings.thirdPartyApiEnabled },
-        baseUrlProvider = { uiState.value.settings.thirdPartyApiBaseUrl },
-        apiKeyProvider = { uiState.value.settings.thirdPartyApiKey },
-    )
 
     private val _isUnlocked = MutableStateFlow(false)
     val isUnlocked: StateFlow<Boolean> = _isUnlocked.asStateFlow()
@@ -258,95 +247,113 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    suspend fun fetchFromThirdPartyApi(cnr: String): CourtFetchResult = thirdPartyProvider.fetchByCnr(cnr)
-
-    fun refreshCaseFromPayload(existing: CaseEntity, payload: CourtCasePayload) {
-        viewModelScope.launch {
-            val state = uiState.value
-            val now = System.currentTimeMillis()
-            val updated = existing.copy(
-                caseNumber = payload.caseNumber.ifBlank { existing.caseNumber },
-                caseTitle = payload.caseTitle.ifBlank { existing.caseTitle },
-                caseType = payload.caseType.ifBlank { existing.caseType },
-                courtName = payload.courtName.ifBlank { existing.courtName },
-                courtNumber = payload.courtNumber.ifBlank { existing.courtNumber },
-                judgeName = payload.judgeName.ifBlank { existing.judgeName },
-                filingDate = payload.filingDate.ifBlank { existing.filingDate },
-                firstHearingDate = payload.firstHearingDate.ifBlank { existing.firstHearingDate },
-                nextHearingDate = payload.nextHearingDate.ifBlank { existing.nextHearingDate },
-                status = payload.status.name,
-                stage = payload.stage.ifBlank { existing.stage },
-                acts = payload.acts.ifBlank { existing.acts },
-                petitionerAdvocate = payload.petitionerAdvocate.ifBlank { existing.petitionerAdvocate },
-                respondentAdvocate = payload.respondentAdvocate.ifBlank { existing.respondentAdvocate },
-                dataSource = payload.source.name,
-                lastSyncedAt = now,
-                updatedAt = now,
-            )
-            repo.upsertCaseWithAutoHearing(
-                updated,
-                state.settings.activeUserId,
-                state.currentUser?.fullName ?: "Advocate",
-                payload,
-            )
-            showMessage("Case synced via ${payload.source.label}")
-        }
-    }
-
     fun saveCase(
         existingId: String? = null,
-        cnr: String,
-        caseNumber: String,
-        caseTitle: String,
-        caseType: String,
+        petitioners: List<String>,
+        respondents: List<String>,
+        stateName: String,
+        districtName: String,
         courtName: String,
-        courtNumber: String,
-        judgeName: String,
-        nextHearingDate: String,
-        stage: String,
-        acts: String,
-        tags: String,
-        status: CaseStatus,
-        clientId: String?,
-        source: CourtDataSource,
-        payload: CourtCasePayload? = null,
+        policeCaseNumber: String,
+        caseType: String,
+        caseNumber: String,
+        caseYear: String,
+        primaryMobile: String,
+        secondaryMobile: String,
+        courtNumber: String = "",
+        judgeName: String = "",
+        nextHearingDate: String = "",
+        stage: String = "",
+        acts: String = "",
+        tags: String = "",
+        status: CaseStatus = CaseStatus.PENDING,
+        clientId: String? = null,
+        pendingPdfs: List<PendingPdfAttachment> = emptyList(),
         onSaved: (String) -> Unit = {},
     ) {
         viewModelScope.launch {
             val state = uiState.value
             val now = System.currentTimeMillis()
+            val cid = state.settings.activeChamberId
+            val actorId = state.settings.activeUserId
+            val actorName = state.currentUser?.fullName ?: "Advocate"
             val id = existingId ?: "case_${UUID.randomUUID().toString().take(8)}"
+            val cleanPetitioners = petitioners.map { it.trim() }.filter { it.isNotBlank() }
+            val cleanRespondents = respondents.map { it.trim() }.filter { it.isNotBlank() }
+            val composedTitle = IndiaCourtDirectory.composeCaseTitle(
+                petitioners = cleanPetitioners,
+                respondents = cleanRespondents,
+                fallback = IndiaCourtDirectory.formatCaseReference(caseType, caseNumber, caseYear)
+                    .ifBlank { "New Case" },
+            )
             val entity = CaseEntity(
                 id = id,
-                chamberId = state.settings.activeChamberId,
+                chamberId = cid,
                 clientId = clientId,
-                cnr = cnr,
-                caseNumber = caseNumber,
-                caseTitle = caseTitle.ifBlank { "Case $cnr" },
-                caseType = caseType.ifBlank { "Civil / Criminal" },
-                courtName = courtName.ifBlank { "District Court" },
-                courtNumber = courtNumber,
-                judgeName = judgeName,
-                filingDate = payload?.filingDate.orEmpty(),
-                firstHearingDate = payload?.firstHearingDate.orEmpty(),
-                nextHearingDate = nextHearingDate,
+                cnr = "",
+                caseNumber = caseNumber.trim(),
+                caseYear = caseYear.trim(),
+                policeCaseNumber = policeCaseNumber.trim(),
+                state = stateName.trim(),
+                district = districtName.trim(),
+                primaryMobile = primaryMobile.trim(),
+                secondaryMobile = secondaryMobile.trim(),
+                caseTitle = composedTitle,
+                caseType = caseType.trim().ifBlank { "General Case" },
+                courtName = courtName.trim().ifBlank { "District Court" },
+                courtNumber = courtNumber.trim(),
+                judgeName = judgeName.trim(),
+                nextHearingDate = nextHearingDate.trim(),
                 status = status.name,
-                stage = stage,
-                acts = acts,
-                tags = tags,
-                petitionerAdvocate = payload?.petitionerAdvocate.orEmpty(),
-                respondentAdvocate = payload?.respondentAdvocate.orEmpty(),
-                dataSource = source.name,
+                stage = stage.trim(),
+                acts = acts.trim(),
+                tags = tags.trim(),
+                dataSource = CourtDataSource.MANUAL.name,
                 lastSyncedAt = now,
                 createdAt = now,
                 updatedAt = now,
             )
             val savedId = repo.upsertCaseWithAutoHearing(
-                entity,
-                state.settings.activeUserId,
-                state.currentUser?.fullName ?: "Advocate",
-                payload,
+                caseEntity = entity,
+                actorId = actorId,
+                actorName = actorName,
+                petitioners = cleanPetitioners,
+                respondents = cleanRespondents,
             )
+            if (pendingPdfs.isNotEmpty()) {
+                var addedCount = 0
+                pendingPdfs.forEach { pdf ->
+                    val imported = withContext(Dispatchers.IO) {
+                        PdfScannerHelper.importDocumentUri(app, cid, savedId, pdf.uri)
+                    }
+                    if (imported != null) {
+                        val (file, origName, mime) = imported
+                        val ts = System.currentTimeMillis()
+                        repo.addDocument(
+                            DocumentEntity(
+                                id = "doc_${UUID.randomUUID().toString().take(8)}",
+                                chamberId = cid,
+                                caseId = savedId,
+                                title = origName,
+                                fileName = origName,
+                                mimeType = mime,
+                                filePath = file.absolutePath,
+                                fileSizeBytes = file.length(),
+                                tags = "pdf,${pdf.folderName.lowercase()}",
+                                folderName = pdf.folderName.ifBlank { "Pleadings" },
+                                createdAt = ts,
+                                updatedAt = ts,
+                            ),
+                            actorId,
+                            actorName,
+                        )
+                        addedCount++
+                    }
+                }
+                if (addedCount > 0) {
+                    showMessage("Case saved with $addedCount PDF${if (addedCount == 1) "" else "s"}")
+                }
+            }
             onSaved(savedId)
         }
     }
@@ -535,35 +542,48 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun uploadDocumentUri(caseId: String, folderName: String, tags: String, uri: Uri) {
+    fun uploadDocumentUris(caseId: String, folderName: String, tags: String, uris: List<Uri>) {
+        if (uris.isEmpty()) return
         viewModelScope.launch {
             val state = uiState.value
             val cid = state.settings.activeChamberId
-            val imported = withContext(Dispatchers.IO) {
-                PdfScannerHelper.importDocumentUri(app, cid, caseId, uri)
+            val actorId = state.settings.activeUserId
+            val actorName = state.currentUser?.fullName ?: "Advocate"
+            var uploadedCount = 0
+            var lastName = ""
+            uris.forEach { uri ->
+                val imported = withContext(Dispatchers.IO) {
+                    PdfScannerHelper.importDocumentUri(app, cid, caseId, uri)
+                }
+                if (imported != null) {
+                    val (file, origName, mime) = imported
+                    val now = System.currentTimeMillis()
+                    repo.addDocument(
+                        DocumentEntity(
+                            id = "doc_${UUID.randomUUID().toString().take(8)}",
+                            chamberId = cid,
+                            caseId = caseId,
+                            title = origName,
+                            fileName = origName,
+                            mimeType = mime,
+                            filePath = file.absolutePath,
+                            fileSizeBytes = file.length(),
+                            tags = tags,
+                            folderName = folderName.ifBlank { "Pleadings" },
+                            createdAt = now,
+                            updatedAt = now,
+                        ),
+                        actorId,
+                        actorName,
+                    )
+                    uploadedCount++
+                    lastName = origName
+                }
             }
-            if (imported != null) {
-                val (file, origName, mime) = imported
-                val now = System.currentTimeMillis()
-                repo.addDocument(
-                    DocumentEntity(
-                        id = "doc_${UUID.randomUUID().toString().take(8)}",
-                        chamberId = cid,
-                        caseId = caseId,
-                        title = origName,
-                        fileName = origName,
-                        mimeType = mime,
-                        filePath = file.absolutePath,
-                        fileSizeBytes = file.length(),
-                        tags = tags,
-                        folderName = folderName.ifBlank { "General" },
-                        createdAt = now,
-                        updatedAt = now,
-                    ),
-                    state.settings.activeUserId,
-                    state.currentUser?.fullName ?: "Advocate",
-                )
-                showMessage("Uploaded $origName")
+            when {
+                uploadedCount == 1 -> showMessage("Added $lastName")
+                uploadedCount > 1 -> showMessage("Added $uploadedCount documents to this case")
+                else -> showMessage("Could not import selected file(s)")
             }
         }
     }
@@ -626,10 +646,6 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     }
     fun setBiometricEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setBiometricEnabled(enabled) }
     fun setEscalationChannel(channel: NotificationChannelType) = viewModelScope.launch { prefs.setEscalationChannel(channel) }
-    fun setThirdPartyApiConfig(enabled: Boolean, baseUrl: String, apiKey: String) = viewModelScope.launch {
-        prefs.setThirdPartyApiConfig(enabled, baseUrl, apiKey)
-        showMessage("API Adapter settings updated")
-    }
 
     fun exportBackupAndShare(context: Context) {
         viewModelScope.launch {

@@ -103,4 +103,52 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("lang_bn").performClick()
         composeRule.waitForIdle()
     }
+
+    @Test
+    fun `add case screen removes CNR and supports multiple petitioners and respondents`() {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("onboarding_name_input").fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithTag("nav_cases").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeRule.onAllNodesWithTag("nav_cases").fetchSemanticsNodes().isEmpty()) {
+            runCatching {
+                composeRule.onNodeWithTag("onboarding_name_input").performScrollTo().performTextInput("Adv. Roy")
+                composeRule.onNodeWithTag("dpdp_consent_checkbox").performScrollTo().performClick()
+                composeRule.onNodeWithTag("complete_onboarding_button").performScrollTo().performClick()
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("nav_cases").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("nav_cases").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("add_case_fab").performClick()
+        composeRule.waitForIdle()
+
+        // CNR input and fetch controls are gone
+        assertTrue(composeRule.onAllNodesWithTag("cnr_input_field").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("fetch_ecourts_webview_btn").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("fetch_third_party_btn").fetchSemanticsNodes().isEmpty())
+
+        // Dynamic petitioner and respondent buttons work
+        composeRule.onNodeWithTag("petitioner_input_0").performScrollTo().performTextInput("Petitioner One")
+        composeRule.onNodeWithTag("add_petitioner_btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("petitioner_input_1").performScrollTo().performTextInput("Petitioner Two")
+
+        composeRule.onNodeWithTag("respondent_input_0").performScrollTo().performTextInput("Respondent One")
+        composeRule.onNodeWithTag("add_respondent_btn").performScrollTo().performClick()
+        composeRule.onNodeWithTag("respondent_input_1").performScrollTo().performTextInput("Respondent Two")
+
+        // New dropdowns and fields exist
+        composeRule.onNodeWithTag("state_dropdown").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("district_dropdown").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("court_dropdown").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("police_case_number_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("case_type_dropdown").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("case_number_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("case_year_dropdown").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("permanent_mobile_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("secondary_mobile_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("add_case_pdfs_btn").performScrollTo().assertIsDisplayed()
+    }
 }

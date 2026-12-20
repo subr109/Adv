@@ -57,7 +57,7 @@ import com.example.documents.PdfScannerHelper
 import com.example.ui.AdvocateViewModel
 import com.example.ui.components.AddAppointmentDialog
 import com.example.ui.components.AddNoteDialog
-import com.example.ui.screens.AddCaseByCnrScreen
+import com.example.ui.screens.AddCaseScreen
 import com.example.ui.screens.AppLockScreen
 import com.example.ui.screens.CaseDetailScreen
 import com.example.ui.screens.CasesListScreen
@@ -190,21 +190,22 @@ private fun AdvocateDeskMainShell(
         BackHandler { subRoute = AppSubRoute.None }
         when (val route = subRoute) {
             AppSubRoute.AddCase -> {
-                AddCaseByCnrScreen(
+                AddCaseScreen(
                     clients = state.clients,
-                    thirdPartyApiEnabled = state.settings.thirdPartyApiEnabled,
-                    thirdPartyApiBaseUrl = state.settings.thirdPartyApiBaseUrl,
-                    thirdPartyApiKey = state.settings.thirdPartyApiKey,
-                    onSaveThirdPartyApi = viewModel::setThirdPartyApiConfig,
-                    onFetchThirdPartyApi = viewModel::fetchFromThirdPartyApi,
                     onBack = { subRoute = AppSubRoute.None },
-                    onSaveCase = { cnr, num, title, type, court, courtNo, judge, nextDate, stage, acts, tags, status, clientId, src, payload ->
+                    onSaveCase = { petitioners, respondents, stateName, districtName, courtName, policeNo, caseType, caseNo, year, primaryMob, secondaryMob, courtNo, judge, nextDate, stage, acts, tags, status, clientId, pendingPdfs ->
                         viewModel.saveCase(
-                            cnr = cnr,
-                            caseNumber = num,
-                            caseTitle = title,
-                            caseType = type,
-                            courtName = court,
+                            petitioners = petitioners,
+                            respondents = respondents,
+                            stateName = stateName,
+                            districtName = districtName,
+                            courtName = courtName,
+                            policeCaseNumber = policeNo,
+                            caseType = caseType,
+                            caseNumber = caseNo,
+                            caseYear = year,
+                            primaryMobile = primaryMob,
+                            secondaryMobile = secondaryMob,
                             courtNumber = courtNo,
                             judgeName = judge,
                             nextHearingDate = nextDate,
@@ -213,8 +214,7 @@ private fun AdvocateDeskMainShell(
                             tags = tags,
                             status = status,
                             clientId = clientId,
-                            source = src,
-                            payload = payload,
+                            pendingPdfs = pendingPdfs,
                             onSaved = { savedId ->
                                 subRoute = AppSubRoute.CaseDetail(savedId)
                             },
@@ -240,10 +240,6 @@ private fun AdvocateDeskMainShell(
                     notes = notes,
                     documents = docs,
                     defaultEscalationChannel = state.settings.defaultEscalationChannel,
-                    thirdPartyApiEnabled = state.settings.thirdPartyApiEnabled,
-                    onFetchThirdPartyApi = viewModel::fetchFromThirdPartyApi,
-                    onRefreshFromPayload = viewModel::refreshCaseFromPayload,
-                    onShowMessage = viewModel::showMessage,
                     onBack = { subRoute = AppSubRoute.None },
                     onDeleteCase = { viewModel.deleteCase(route.caseId) },
                     onAddNote = { title, content, pinned ->
@@ -253,8 +249,8 @@ private fun AdvocateDeskMainShell(
                     onScanImagesToPdf = { title, folder, tags, uris ->
                         viewModel.scanImagesToPdf(route.caseId, title, folder, tags, uris)
                     },
-                    onUploadDocumentUri = { folder, tags, uri ->
-                        viewModel.uploadDocumentUri(route.caseId, folder, tags, uri)
+                    onUploadDocumentUris = { folder, tags, uris ->
+                        viewModel.uploadDocumentUris(route.caseId, folder, tags, uris)
                     },
                     onOpenDocument = { doc -> viewModel.openDocumentIntent(context, doc) },
                     onDeleteDocument = viewModel::deleteDocument,
@@ -352,6 +348,9 @@ private fun AdvocateDeskMainShell(
                         MainTab.CASES -> CasesListScreen(
                             cases = state.cases,
                             clients = state.clients,
+                            documentCountsByCase = remember(state.documents) {
+                                state.documents.groupingBy { it.caseId }.eachCount()
+                            },
                             onOpenCase = { id -> subRoute = AppSubRoute.CaseDetail(id) },
                             onOpenAddCase = { subRoute = AppSubRoute.AddCase },
                         )
@@ -381,7 +380,6 @@ private fun AdvocateDeskMainShell(
                             onSetPin = viewModel::setAppLockPin,
                             onBiometricToggle = viewModel::setBiometricEnabled,
                             onEscalationChannelChange = viewModel::setEscalationChannel,
-                            onSaveThirdPartyApi = viewModel::setThirdPartyApiConfig,
                             onUpdateProfile = viewModel::updateProfile,
                             onExportBackup = { viewModel.exportBackupAndShare(context) },
                             onRestoreBackup = { uri -> viewModel.restoreBackupFromUri(context, uri) },

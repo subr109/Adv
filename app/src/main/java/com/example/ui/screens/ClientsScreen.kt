@@ -187,7 +187,12 @@ fun ClientsScreen(
                                         ) {
                                             Column(modifier = Modifier.padding(10.dp)) {
                                                 Text(cs.caseTitle, style = MaterialTheme.typography.labelLarge)
-                                                Text("${cs.cnr} • Next: ${cs.nextHearingDate}", style = MaterialTheme.typography.bodySmall)
+                                                val ref = com.example.domain.IndiaCourtDirectory.formatCaseReference(
+                                                    cs.caseType,
+                                                    cs.caseNumber,
+                                                    cs.caseYear,
+                                                ).ifBlank { cs.cnr }
+                                                Text("$ref • Next: ${cs.nextHearingDate}", style = MaterialTheme.typography.bodySmall)
                                             }
                                         }
                                     }

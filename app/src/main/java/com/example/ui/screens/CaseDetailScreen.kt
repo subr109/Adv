@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,14 +27,15 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,7 +51,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,14 +69,12 @@ import com.example.data.local.entity.NotificationChannelType
 import com.example.data.local.entity.OrderEntity
 import com.example.data.local.entity.ReminderOffsetType
 import com.example.documents.PdfScannerHelper
-import com.example.domain.CourtCasePayload
-import com.example.domain.CourtFetchResult
+import com.example.domain.IndiaCourtDirectory
 import com.example.ui.components.AddNoteDialog
 import com.example.ui.components.CaseStatusBadge
 import com.example.ui.components.CnrMonospaceChip
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ReminderConfigDialog
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,29 +87,23 @@ fun CaseDetailScreen(
     notes: List<NoteEntity>,
     documents: List<DocumentEntity>,
     defaultEscalationChannel: NotificationChannelType,
-    thirdPartyApiEnabled: Boolean,
-    onFetchThirdPartyApi: suspend (String) -> CourtFetchResult,
-    onRefreshFromPayload: (CaseEntity, CourtCasePayload) -> Unit,
-    onShowMessage: (String) -> Unit,
     onBack: () -> Unit,
     onDeleteCase: () -> Unit,
     onAddNote: (title: String, content: String, isPinned: Boolean) -> Unit,
     onDeleteNote: (String) -> Unit,
     onScanImagesToPdf: (title: String, folder: String, tags: String, uris: List<Uri>) -> Unit,
-    onUploadDocumentUri: (folder: String, tags: String, uri: Uri) -> Unit,
+    onUploadDocumentUris: (folder: String, tags: String, uris: List<Uri>) -> Unit,
     onOpenDocument: (DocumentEntity) -> Unit,
     onDeleteDocument: (String) -> Unit,
     onScheduleReminders: (HearingEntity, List<ReminderOffsetType>, NotificationChannelType) -> Unit,
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddNote by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
-    var showRefreshChooser by remember { mutableStateOf(false) }
-    var showEcourtsWebView by remember { mutableStateOf(false) }
     var docSearch by remember { mutableStateOf("") }
+    var selectedDocFolder by remember { mutableStateOf(PdfScannerHelper.DEFAULT_FOLDERS.first()) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     val cameraLauncher = rememberLauncherForActivityResult(
@@ -118,7 +111,7 @@ fun CaseDetailScreen(
     ) { success ->
         val uri = pendingCameraUri
         if (success && uri != null) {
-            onScanImagesToPdf("Scanned_${caseEntity?.caseNumber ?: "Page"}", "Scanned PDFs", "scan,court", listOf(uri))
+            onScanImagesToPdf("Scanned_${caseEntity?.caseNumber ?: "Page"}", selectedDocFolder, "scan,court", listOf(uri))
         }
     }
 
@@ -126,15 +119,23 @@ fun CaseDetailScreen(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10)
     ) { uris ->
         if (uris.isNotEmpty()) {
-            onScanImagesToPdf("Bundle_${caseEntity?.caseNumber ?: "Doc"}", "Scanned PDFs", "scan,pdf", uris)
+            onScanImagesToPdf("Bundle_${caseEntity?.caseNumber ?: "Doc"}", selectedDocFolder, "scan,pdf", uris)
         }
     }
 
-    val fileUploadLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            onUploadDocumentUri("Pleadings", "uploaded", uri)
+    val multiPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onUploadDocumentUris(selectedDocFolder, "pdf,${selectedDocFolder.lowercase()}", uris)
+        }
+    }
+
+    val multiFileUploadLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onUploadDocumentUris(selectedDocFolder, "uploaded,${selectedDocFolder.lowercase()}", uris)
         }
     }
 
@@ -153,14 +154,6 @@ fun CaseDetailScreen(
                     }
                 },
                 actions = {
-                    if (caseEntity != null) {
-                        IconButton(
-                            onClick = { showRefreshChooser = true },
-                            modifier = Modifier.testTag("refresh_cnr_btn"),
-                        ) {
-                            Icon(Icons.Filled.Sync, contentDescription = "Fetch Latest CNR Status")
-                        }
-                    }
                     if (hearings.isNotEmpty()) {
                         IconButton(onClick = { showReminderDialog = true }) {
                             Icon(Icons.Filled.NotificationsActive, contentDescription = strings.remindersTitle)
@@ -214,21 +207,35 @@ fun CaseDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     item {
+                        val refBadge = IndiaCourtDirectory.formatCaseReference(
+                            caseType = caseEntity.caseType,
+                            caseNumber = caseEntity.caseNumber,
+                            caseYear = caseEntity.caseYear,
+                        ).ifBlank { caseEntity.cnr.ifBlank { "CASE" } }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            CnrMonospaceChip(cnr = caseEntity.cnr)
+                            CnrMonospaceChip(cnr = refBadge)
                             CaseStatusBadge(statusName = caseEntity.status)
                         }
                     }
-                    item { InfoRow("Case Number", caseEntity.caseNumber.ifBlank { "-" }) }
-                    item { InfoRow("Case Type", caseEntity.caseType) }
-                    item { InfoRow("Court & Bench", "${caseEntity.courtName} ${caseEntity.courtNumber}".trim()) }
+                    item { InfoRow("Case Type", caseEntity.caseType.ifBlank { "-" }) }
+                    item {
+                        val numberYear = listOf(caseEntity.caseNumber, caseEntity.caseYear)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" / ")
+                        InfoRow("Case Number & Year", numberYear.ifBlank { "-" })
+                    }
+                    item { InfoRow("Police Case / FIR No.", caseEntity.policeCaseNumber.ifBlank { "-" }) }
+                    item { InfoRow("State", caseEntity.state.ifBlank { "-" }) }
+                    item { InfoRow("District", caseEntity.district.ifBlank { "-" }) }
+                    item { InfoRow("Court & Bench", "${caseEntity.courtName} ${caseEntity.courtNumber}".trim().ifBlank { "-" }) }
+                    item { InfoRow("Permanent Mobile", caseEntity.primaryMobile.ifBlank { "-" }) }
+                    item { InfoRow("Secondary Mobile", caseEntity.secondaryMobile.ifBlank { "-" }) }
                     item { InfoRow("Judge", caseEntity.judgeName.ifBlank { "-" }) }
                     item { InfoRow("Next Hearing", caseEntity.nextHearingDate.ifBlank { "Not Scheduled" }) }
                     item { InfoRow("Stage / Purpose", caseEntity.stage.ifBlank { "-" }) }
                     item { InfoRow("Acts & Sections", caseEntity.acts.ifBlank { "-" }) }
                     item { InfoRow("Tags", caseEntity.tags.ifBlank { "-" }) }
                     item { InfoRow("Linked Client", client?.let { "${it.fullName} (${it.phone})" } ?: "Unlinked") }
-                    item { InfoRow("Data Source", caseEntity.dataSource) }
                 }
 
                 // PARTIES TAB
@@ -358,14 +365,37 @@ fun CaseDetailScreen(
                     ) {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(PdfScannerHelper.DEFAULT_FOLDERS) { folder ->
+                                        FilterChip(
+                                            selected = selectedDocFolder == folder,
+                                            onClick = { selectedDocFolder = folder },
+                                            label = { Text(folder, maxLines = 1) },
+                                        )
+                                    }
+                                }
+                                Button(
+                                    onClick = { multiPdfLauncher.launch(arrayOf("application/pdf")) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("add_multiple_pdfs_btn"),
+                                ) {
+                                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        if (documents.isEmpty()) strings.addPdfButton
+                                        else "${strings.addMorePdfsButton} (${documents.size} saved)"
+                                    )
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
+                                    OutlinedButton(
                                         onClick = {
                                             val (uri, _) = PdfScannerHelper.createTempCameraUri(context)
                                             pendingCameraUri = uri
                                             cameraLauncher.launch(uri)
                                         },
-                                        modifier = Modifier.weight(1f).testTag("camera_scan_pdf_btn"),
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("camera_scan_pdf_btn"),
                                     ) {
                                         Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -377,7 +407,7 @@ fun CaseDetailScreen(
                                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                             )
                                         },
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier.weight(1f).height(48.dp),
                                     ) {
                                         Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -385,12 +415,12 @@ fun CaseDetailScreen(
                                     }
                                 }
                                 OutlinedButton(
-                                    onClick = { fileUploadLauncher.launch(arrayOf("application/pdf", "image/*", "*/*")) },
-                                    modifier = Modifier.fillMaxWidth().testTag("upload_doc_btn"),
+                                    onClick = { multiFileUploadLauncher.launch(arrayOf("application/pdf", "image/*", "*/*")) },
+                                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("upload_doc_btn"),
                                 ) {
                                     Icon(Icons.Filled.UploadFile, contentDescription = null)
                                     Spacer(Modifier.width(8.dp))
-                                    Text(strings.uploadFile)
+                                    Text("${strings.uploadFile} (Multiple)")
                                 }
                                 OutlinedTextField(
                                     value = docSearch,
@@ -414,12 +444,24 @@ fun CaseDetailScreen(
                                         modifier = Modifier.padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(Icons.Filled.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                        Icon(
+                                            imageVector = if (doc.mimeType.contains("pdf", ignoreCase = true)) {
+                                                Icons.Filled.PictureAsPdf
+                                            } else {
+                                                Icons.Filled.Description
+                                            },
+                                            contentDescription = null,
+                                            tint = if (doc.mimeType.contains("pdf", ignoreCase = true)) {
+                                                MaterialTheme.colorScheme.error
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                        )
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(doc.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                             Text(
-                                                "${doc.folderName} • ${(doc.fileSizeBytes / 1024).coerceAtLeast(1)} KB • #${doc.tags}",
+                                                "${doc.folderName} • ${PdfScannerHelper.formatFileSize(doc.fileSizeBytes)} • #${doc.tags}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -458,59 +500,6 @@ fun CaseDetailScreen(
         )
     }
 
-    if (showRefreshChooser) {
-        caseEntity?.let { currentCase ->
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { showRefreshChooser = false },
-                title = { Text("Refresh CNR ${currentCase.cnr}") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = {
-                                showRefreshChooser = false
-                                showEcourtsWebView = true
-                            },
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                        ) {
-                            Text(strings.fetchFromEcourtsWebView)
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                showRefreshChooser = false
-                                scope.launch {
-                                    when (val res = onFetchThirdPartyApi(currentCase.cnr)) {
-                                        is CourtFetchResult.Success -> onRefreshFromPayload(currentCase, res.payload)
-                                        is CourtFetchResult.Disabled -> onShowMessage(res.message)
-                                        is CourtFetchResult.Failure -> onShowMessage(res.reason)
-                                        is CourtFetchResult.RequiresInteractiveWebView -> showEcourtsWebView = true
-                                    }
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                        ) {
-                            Text(if (thirdPartyApiEnabled) strings.fetchFromThirdPartyApi else "${strings.fetchFromThirdPartyApi} (Off)")
-                        }
-                    }
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = { showRefreshChooser = false }) { Text(strings.cancel) }
-                },
-            )
-        }
-    }
-
-    if (showEcourtsWebView) {
-        caseEntity?.let { currentCase ->
-            EcourtsWebViewDialog(
-                cnr = currentCase.cnr,
-                onDismiss = { showEcourtsWebView = false },
-                onPayloadExtracted = { payload ->
-                    showEcourtsWebView = false
-                    onRefreshFromPayload(currentCase, payload)
-                },
-            )
-        }
-    }
 }
 
 @Composable

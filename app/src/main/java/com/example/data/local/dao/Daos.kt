@@ -93,6 +93,9 @@ interface CaseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertParties(parties: List<CasePartyEntity>)
 
+    @Query("DELETE FROM case_parties WHERE case_id = :caseId AND chamber_id = :chamberId")
+    suspend fun deletePartiesForCase(chamberId: String, caseId: String)
+
     @Query("SELECT * FROM orders WHERE case_id = :caseId AND chamber_id = :chamberId AND deleted_at IS NULL ORDER BY order_date DESC")
     fun observeOrders(chamberId: String, caseId: String): Flow<List<OrderEntity>>
 

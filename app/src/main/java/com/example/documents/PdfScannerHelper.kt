@@ -12,8 +12,24 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
+import java.util.UUID
+
+data class PendingPdfAttachment(
+    val uri: Uri,
+    val displayName: String,
+    val sizeBytes: Long,
+    val folderName: String,
+)
 
 object PdfScannerHelper {
+    val DEFAULT_FOLDERS = listOf(
+        "Pleadings",
+        "FIR / Charge Sheet",
+        "Court Orders",
+        "Evidence",
+        "Vakalatnama",
+        "Affidavits",
+    )
     fun chamberDocsDir(context: Context, chamberId: String, caseId: String): File {
         val dir = File(context.filesDir, "chambers/$chamberId/docs/$caseId")
         if (!dir.exists()) dir.mkdirs()
@@ -86,17 +102,10 @@ object PdfScannerHelper {
     ): Triple<File, String, String>? {
         val resolver = context.contentResolver
         val mime = resolver.getType(sourceUri) ?: "application/octet-stream"
-        var originalName = "doc_${System.currentTimeMillis()}"
-        resolver.query(sourceUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) {
-                    originalName = cursor.getString(idx) ?: originalName
-                }
-            }
-        }
+        val (originalName, _) = readDisplayInfo(context, sourceUri)
         val targetDir = chamberDocsDir(context, chamberId, caseId)
-        val safeName = "${System.currentTimeMillis()}_${originalName.replace(Regex("[^a-zA-Z0-9._-]"), "_")}"
+        val uniqueSuffix = UUID.randomUUID().toString().take(6)
+        val safeName = "${System.currentTimeMillis()}_${uniqueSuffix}_${originalName.replace(Regex("[^a-zA-Z0-9._-]"), "_")}"
         val outFile = File(targetDir, safeName)
         resolver.openInputStream(sourceUri)?.use { input ->
             FileOutputStream(outFile).use { output ->
@@ -105,6 +114,39 @@ object PdfScannerHelper {
         } ?: return null
 
         return Triple(outFile, originalName, mime)
+    }
+
+    fun readDisplayInfo(context: Context, uri: Uri): Pair<String, Long> {
+        var displayName = "document_${UUID.randomUUID().toString().take(6)}.pdf"
+        var sizeBytes = 0L
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIdx >= 0) {
+                        cursor.getString(nameIdx)?.takeIf { it.isNotBlank() }?.let { displayName = it }
+                    }
+                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                        sizeBytes = cursor.getLong(sizeIdx)
+                    }
+                }
+            }
+        }
+        return displayName to sizeBytes
+    }
+
+    fun formatFileSize(bytes: Long): String = when {
+        bytes <= 0L -> "PDF"
+        bytes < 1024L -> "$bytes B"
+        bytes < 1024L * 1024L -> "${(bytes / 1024L).coerceAtLeast(1)} KB"
+        else -> String.format("%.1f MB", bytes.toDouble() / (1024.0 * 1024.0))
     }
 
     fun copySignatureImage(context: Context, chamberId: String, uri: Uri): String? {

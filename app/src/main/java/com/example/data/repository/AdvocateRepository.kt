@@ -59,8 +59,14 @@ class AdvocateRepository(
         actorId: String,
         actorName: String,
         payload: CourtCasePayload? = null,
+        petitioners: List<String> = emptyList(),
+        respondents: List<String> = emptyList(),
     ): String {
-        val existingByCnr = db.caseDao().findByCnr(caseEntity.chamberId, caseEntity.cnr)
+        val existingByCnr = if (caseEntity.cnr.isNotBlank()) {
+            db.caseDao().findByCnr(caseEntity.chamberId, caseEntity.cnr)
+        } else {
+            null
+        }
         val finalCase = if (existingByCnr != null && existingByCnr.id != caseEntity.id) {
             caseEntity.copy(id = existingByCnr.id, createdAt = existingByCnr.createdAt)
         } else {
@@ -131,6 +137,47 @@ class AdvocateRepository(
             }
         }
 
+        if (petitioners.isNotEmpty() || respondents.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            db.caseDao().deletePartiesForCase(finalCase.chamberId, finalCase.id)
+            val partyRows = buildList {
+                petitioners.map { it.trim() }.filter { it.isNotBlank() }.forEach { name ->
+                    add(
+                        CasePartyEntity(
+                            id = "party_${UUID.randomUUID().toString().take(8)}",
+                            chamberId = finalCase.chamberId,
+                            caseId = finalCase.id,
+                            name = name,
+                            role = "PETITIONER",
+                            createdAt = now,
+                            updatedAt = now,
+                        )
+                    )
+                }
+                respondents.map { it.trim() }.filter { it.isNotBlank() }.forEach { name ->
+                    add(
+                        CasePartyEntity(
+                            id = "party_${UUID.randomUUID().toString().take(8)}",
+                            chamberId = finalCase.chamberId,
+                            caseId = finalCase.id,
+                            name = name,
+                            role = "RESPONDENT",
+                            createdAt = now,
+                            updatedAt = now,
+                        )
+                    )
+                }
+            }
+            if (partyRows.isNotEmpty()) {
+                db.caseDao().upsertParties(partyRows)
+            }
+        }
+
+        val refLabel = listOf(finalCase.caseType, finalCase.caseNumber, finalCase.caseYear)
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
+            .ifBlank { finalCase.cnr }
+
         logAction(
             finalCase.chamberId,
             actorId,
@@ -138,7 +185,7 @@ class AdvocateRepository(
             "CASE_SAVED",
             "Case",
             finalCase.id,
-            "CNR ${finalCase.cnr} (${finalCase.caseTitle})",
+            "$refLabel (${finalCase.caseTitle})",
         )
         return finalCase.id
     }
@@ -282,7 +329,11 @@ class AdvocateRepository(
                 cases.forEach { cs ->
                     put(JSONObject().apply {
                         put("id", cs.id); put("clientId", cs.clientId ?: ""); put("cnr", cs.cnr)
-                        put("caseNumber", cs.caseNumber); put("caseTitle", cs.caseTitle)
+                        put("caseNumber", cs.caseNumber); put("caseYear", cs.caseYear)
+                        put("policeCaseNumber", cs.policeCaseNumber)
+                        put("state", cs.state); put("district", cs.district)
+                        put("primaryMobile", cs.primaryMobile); put("secondaryMobile", cs.secondaryMobile)
+                        put("caseTitle", cs.caseTitle)
                         put("caseType", cs.caseType); put("courtName", cs.courtName)
                         put("courtNumber", cs.courtNumber); put("judgeName", cs.judgeName)
                         put("nextHearingDate", cs.nextHearingDate); put("status", cs.status)
@@ -353,8 +404,14 @@ class AdvocateRepository(
                         id = o.getString("id"),
                         chamberId = chamberId,
                         clientId = o.optString("clientId").ifBlank { null },
-                        cnr = o.getString("cnr"),
+                        cnr = o.optString("cnr"),
                         caseNumber = o.optString("caseNumber"),
+                        caseYear = o.optString("caseYear"),
+                        policeCaseNumber = o.optString("policeCaseNumber"),
+                        state = o.optString("state"),
+                        district = o.optString("district"),
+                        primaryMobile = o.optString("primaryMobile"),
+                        secondaryMobile = o.optString("secondaryMobile"),
                         caseTitle = o.getString("caseTitle"),
                         caseType = o.optString("caseType"),
                         courtName = o.optString("courtName"),

@@ -54,6 +54,7 @@ import com.example.data.local.entity.CaseEntity
 import com.example.data.local.entity.HearingEntity
 import com.example.data.local.entity.TaskEntity
 import com.example.domain.ClashDetector
+import com.example.domain.IndiaCourtDirectory
 import com.example.ui.ChamberDashboardData
 import com.example.ui.components.CaseStatusBadge
 import com.example.ui.components.ClashAlertCard
@@ -389,8 +390,13 @@ fun HearingCardItem(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (linkedCase != null) {
+                    val refLabel = IndiaCourtDirectory.formatCaseReference(
+                        caseType = linkedCase.caseType,
+                        caseNumber = linkedCase.caseNumber,
+                        caseYear = linkedCase.caseYear,
+                    ).ifBlank { linkedCase.cnr.ifBlank { "CASE" } }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CnrMonospaceChip(cnr = linkedCase.cnr)
+                        CnrMonospaceChip(cnr = refLabel)
                         CaseStatusBadge(statusName = linkedCase.status)
                     }
                 }

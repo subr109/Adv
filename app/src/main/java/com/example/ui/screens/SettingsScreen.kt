@@ -75,7 +75,6 @@ fun SettingsScreen(
     onSetPin: (String?) -> Unit,
     onBiometricToggle: (Boolean) -> Unit,
     onEscalationChannelChange: (NotificationChannelType) -> Unit,
-    onSaveThirdPartyApi: (Boolean, String, String) -> Unit,
     onUpdateProfile: (String, String, String, String, String, Uri?) -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: (Uri) -> Unit,
@@ -87,7 +86,6 @@ fun SettingsScreen(
     val settings = state.settings
 
     var showPinDialog by remember { mutableStateOf(false) }
-    var showApiDialog by remember { mutableStateOf(false) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var showAuditDialog by remember { mutableStateOf(false) }
     var showPolicyDialog by remember { mutableStateOf(false) }
@@ -240,13 +238,10 @@ fun SettingsScreen(
             }
         }
 
-        // 3rd-Party API Adapter + Backup & Restore
+        // Backup & Restore
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = { showApiDialog = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text("${strings.thirdPartyApiLabel}: ${if (settings.thirdPartyApiEnabled) "Enabled" else "Disabled (Default)"}")
-                    }
                     OutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth().testTag("export_backup_btn")) {
                         Icon(Icons.Filled.Backup, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -309,19 +304,6 @@ fun SettingsScreen(
             onSavePin = { pin ->
                 onSetPin(pin)
                 showPinDialog = false
-            },
-        )
-    }
-
-    if (showApiDialog) {
-        ThirdPartyApiDialog(
-            enabled = settings.thirdPartyApiEnabled,
-            baseUrl = settings.thirdPartyApiBaseUrl,
-            apiKey = settings.thirdPartyApiKey,
-            onDismiss = { showApiDialog = false },
-            onSave = { en, url, key ->
-                onSaveThirdPartyApi(en, url, key)
-                showApiDialog = false
             },
         )
     }
@@ -424,39 +406,6 @@ private fun PinSetupDialog(
                 TextButton(onClick = onDismiss) { Text("Cancel") }
             }
         },
-    )
-}
-
-@Composable
-private fun ThirdPartyApiDialog(
-    enabled: Boolean,
-    baseUrl: String,
-    apiKey: String,
-    onDismiss: () -> Unit,
-    onSave: (Boolean, String, String) -> Unit,
-) {
-    var isEn by remember { mutableStateOf(enabled) }
-    var url by remember { mutableStateOf(baseUrl) }
-    var key by remember { mutableStateOf(apiKey) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("3rd-Party Court API Config") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Enable Adapter")
-                    Switch(checked = isEn, onCheckedChange = { isEn = it })
-                }
-                OutlinedTextField(value = url, onValueChange = { url = it }, label = { Text("Base URL") }, singleLine = true)
-                OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API Key / Token") }, singleLine = true)
-            }
-        },
-        confirmButton = { Button(onClick = { onSave(isEn, url, key) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
