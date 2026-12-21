@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -54,6 +56,7 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.data.local.entity.CaseEntity
 import com.example.data.local.entity.ClientEntity
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.rememberDirectCaller
 import com.example.ui.theme.WhatsAppEmerald
 
 @Composable
@@ -67,8 +70,10 @@ fun ClientsScreen(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
+    val placeDirectCall = rememberDirectCaller()
     var searchQuery by remember { mutableStateOf("") }
     var editingClient by remember { mutableStateOf<ClientEntity?>(null) }
+    var clientToDelete by remember { mutableStateOf<ClientEntity?>(null) }
     var showClientDialog by remember { mutableStateOf(false) }
     var expandedClientId by remember { mutableStateOf<String?>(null) }
 
@@ -136,7 +141,7 @@ fun ClientsScreen(
                                         }) {
                                             Icon(Icons.Filled.Edit, contentDescription = "Edit client")
                                         }
-                                        IconButton(onClick = { onDeleteClient(client.id) }) {
+                                        IconButton(onClick = { clientToDelete = client }) {
                                             Icon(Icons.Filled.Delete, contentDescription = strings.delete)
                                         }
                                     }
@@ -149,10 +154,7 @@ fun ClientsScreen(
                                 // Quick Call & WhatsApp buttons (48dp height)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
-                                        onClick = {
-                                            val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${client.phone}"))
-                                            runCatching { context.startActivity(intent) }
-                                        },
+                                        onClick = { placeDirectCall(client.phone) },
                                         modifier = Modifier.weight(1f).height(48.dp).testTag("call_client_${client.id}"),
                                     ) {
                                         Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -164,7 +166,7 @@ fun ClientsScreen(
                                             val digits = client.whatsappNumber.ifBlank { client.phone }.filter { it.isDigit() }
                                             val url = "https://wa.me/$digits"
                                             runCatching {
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
                                             }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = WhatsAppEmerald, contentColor = Color.White),
@@ -228,6 +230,25 @@ fun ClientsScreen(
             },
         )
     }
+
+    clientToDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { clientToDelete = null },
+            title = { Text("Delete Client?") },
+            text = { Text("Are you sure you want to remove \"${target.fullName}\"?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteClient(target.id)
+                        clientToDelete = null
+                    },
+                ) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { clientToDelete = null }) { Text(strings.cancel) }
+            },
+        )
+    }
 }
 
 @Composable
@@ -248,7 +269,10 @@ private fun ClientFormDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) strings.addClient else "Edit Client") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },

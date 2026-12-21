@@ -20,9 +20,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,6 +49,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,11 +75,13 @@ import com.example.data.local.entity.OrderEntity
 import com.example.data.local.entity.ReminderOffsetType
 import com.example.documents.PdfScannerHelper
 import com.example.domain.IndiaCourtDirectory
+import com.example.ui.components.AddNextHearingDialog
 import com.example.ui.components.AddNoteDialog
 import com.example.ui.components.CaseStatusBadge
 import com.example.ui.components.CnrMonospaceChip
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ReminderConfigDialog
+import com.example.ui.components.rememberDirectCaller
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -88,7 +95,17 @@ fun CaseDetailScreen(
     documents: List<DocumentEntity>,
     defaultEscalationChannel: NotificationChannelType,
     onBack: () -> Unit,
+    onEditCase: () -> Unit,
     onDeleteCase: () -> Unit,
+    onAddNextHearing: (
+        nextDate: String,
+        startTimeMinutes: Int,
+        courtName: String,
+        courtNumber: String,
+        judgeName: String,
+        purpose: String,
+        businessRecorded: String,
+    ) -> Unit,
     onAddNote: (title: String, content: String, isPinned: Boolean) -> Unit,
     onDeleteNote: (String) -> Unit,
     onScanImagesToPdf: (title: String, folder: String, tags: String, uris: List<Uri>) -> Unit,
@@ -99,9 +116,15 @@ fun CaseDetailScreen(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
+    val placeDirectCall = rememberDirectCaller()
+    val callableNumber = caseEntity?.let {
+        it.primaryMobile.ifBlank { it.secondaryMobile.ifBlank { client?.phone.orEmpty() } }
+    }.orEmpty()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showAddNote by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
+    var showNextHearingDialog by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
     var docSearch by remember { mutableStateOf("") }
     var selectedDocFolder by remember { mutableStateOf(PdfScannerHelper.DEFAULT_FOLDERS.first()) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -154,16 +177,36 @@ fun CaseDetailScreen(
                     }
                 },
                 actions = {
+                    if (callableNumber.isNotBlank()) {
+                        IconButton(
+                            onClick = { placeDirectCall(callableNumber) },
+                            modifier = Modifier.testTag("case_detail_call_btn"),
+                        ) {
+                            Icon(
+                                Icons.Filled.Call,
+                                contentDescription = strings.callNow,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                    if (caseEntity != null) {
+                        IconButton(
+                            onClick = onEditCase,
+                            modifier = Modifier.testTag("edit_case_btn"),
+                        ) {
+                            Icon(Icons.Filled.Edit, contentDescription = strings.editCase)
+                        }
+                    }
                     if (hearings.isNotEmpty()) {
                         IconButton(onClick = { showReminderDialog = true }) {
                             Icon(Icons.Filled.NotificationsActive, contentDescription = strings.remindersTitle)
                         }
                     }
                     if (caseEntity != null) {
-                        IconButton(onClick = {
-                            onDeleteCase()
-                            onBack()
-                        }) {
+                        IconButton(
+                            onClick = { showDeleteConfirm = true },
+                            modifier = Modifier.testTag("delete_case_btn"),
+                        ) {
                             Icon(Icons.Filled.Delete, contentDescription = strings.delete)
                         }
                     }
@@ -217,6 +260,38 @@ fun CaseDetailScreen(
                             CaseStatusBadge(statusName = caseEntity.status)
                         }
                     }
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (callableNumber.isNotBlank()) {
+                                    Button(
+                                        onClick = { placeDirectCall(callableNumber) },
+                                        modifier = Modifier.weight(1f).height(48.dp).testTag("case_info_call_btn"),
+                                    ) {
+                                        Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(strings.callNow, maxLines = 1)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onEditCase,
+                                    modifier = Modifier.weight(1f).height(48.dp).testTag("case_info_edit_btn"),
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(strings.editCase, maxLines = 1)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { showNextHearingDialog = true },
+                                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("add_next_hearing_btn"),
+                            ) {
+                                Icon(Icons.Filled.EventRepeat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(strings.addNextHearingDate, maxLines = 1)
+                            }
+                        }
+                    }
                     item { InfoRow("Case Type", caseEntity.caseType.ifBlank { "-" }) }
                     item {
                         val numberYear = listOf(caseEntity.caseNumber, caseEntity.caseYear)
@@ -228,14 +303,44 @@ fun CaseDetailScreen(
                     item { InfoRow("State", caseEntity.state.ifBlank { "-" }) }
                     item { InfoRow("District", caseEntity.district.ifBlank { "-" }) }
                     item { InfoRow("Court & Bench", "${caseEntity.courtName} ${caseEntity.courtNumber}".trim().ifBlank { "-" }) }
-                    item { InfoRow("Permanent Mobile", caseEntity.primaryMobile.ifBlank { "-" }) }
-                    item { InfoRow("Secondary Mobile", caseEntity.secondaryMobile.ifBlank { "-" }) }
+                    item {
+                        InfoRow(
+                            label = "Permanent Mobile",
+                            value = caseEntity.primaryMobile.ifBlank { "-" },
+                            onCallClick = caseEntity.primaryMobile.takeIf { it.isNotBlank() }?.let { num ->
+                                { placeDirectCall(num) }
+                            },
+                            callContentDescription = "Call permanent mobile",
+                            callTestTag = "call_primary_mobile_btn",
+                        )
+                    }
+                    item {
+                        InfoRow(
+                            label = "Secondary Mobile",
+                            value = caseEntity.secondaryMobile.ifBlank { "-" },
+                            onCallClick = caseEntity.secondaryMobile.takeIf { it.isNotBlank() }?.let { num ->
+                                { placeDirectCall(num) }
+                            },
+                            callContentDescription = "Call secondary mobile",
+                            callTestTag = "call_secondary_mobile_btn",
+                        )
+                    }
                     item { InfoRow("Judge", caseEntity.judgeName.ifBlank { "-" }) }
                     item { InfoRow("Next Hearing", caseEntity.nextHearingDate.ifBlank { "Not Scheduled" }) }
                     item { InfoRow("Stage / Purpose", caseEntity.stage.ifBlank { "-" }) }
                     item { InfoRow("Acts & Sections", caseEntity.acts.ifBlank { "-" }) }
                     item { InfoRow("Tags", caseEntity.tags.ifBlank { "-" }) }
-                    item { InfoRow("Linked Client", client?.let { "${it.fullName} (${it.phone})" } ?: "Unlinked") }
+                    item {
+                        InfoRow(
+                            label = "Linked Client",
+                            value = client?.let { "${it.fullName} (${it.phone})" } ?: "Unlinked",
+                            onCallClick = client?.phone?.takeIf { it.isNotBlank() }?.let { num ->
+                                { placeDirectCall(num) }
+                            },
+                            callContentDescription = "Call linked client",
+                            callTestTag = "call_linked_client_btn",
+                        )
+                    }
                 }
 
                 // PARTIES TAB
@@ -269,6 +374,19 @@ fun CaseDetailScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    item {
+                        Button(
+                            onClick = { showNextHearingDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("history_add_next_hearing_btn"),
+                        ) {
+                            Icon(Icons.Filled.EventRepeat, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.addNextHearingDate)
+                        }
+                    }
                     if (hearings.isEmpty()) {
                         item { EmptyStateCard(icon = Icons.Filled.Description, message = strings.noDataYet) }
                     } else {
@@ -276,9 +394,24 @@ fun CaseDetailScreen(
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(h.hearingDate, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text("${h.courtName} • ${h.purpose}", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        listOf(h.courtName, h.courtNumber, h.purpose).filter { it.isNotBlank() }.joinToString(" • "),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
                                     if (h.businessRecorded.isNotBlank()) {
-                                        Text(h.businessRecorded, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            h.businessRecorded,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (h.nextDateSet.isNotBlank()) {
+                                        Text(
+                                            "Next date given: ${h.nextDateSet}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
                                     }
                                 }
                             }
@@ -391,9 +524,15 @@ fun CaseDetailScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(
                                         onClick = {
-                                            val (uri, _) = PdfScannerHelper.createTempCameraUri(context)
-                                            pendingCameraUri = uri
-                                            cameraLauncher.launch(uri)
+                                            runCatching {
+                                                val (uri, _) = PdfScannerHelper.createTempCameraUri(context)
+                                                pendingCameraUri = uri
+                                                cameraLauncher.launch(uri)
+                                            }.onFailure {
+                                                photoScanLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }
                                         },
                                         modifier = Modifier.weight(1f).height(48.dp).testTag("camera_scan_pdf_btn"),
                                     ) {
@@ -460,8 +599,14 @@ fun CaseDetailScreen(
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(doc.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                            val docMeta = buildString {
+                                                append(doc.folderName)
+                                                append(" • ")
+                                                append(PdfScannerHelper.formatFileSize(doc.fileSizeBytes))
+                                                if (doc.tags.isNotBlank()) append(" • #${doc.tags}")
+                                            }
                                             Text(
-                                                "${doc.folderName} • ${PdfScannerHelper.formatFileSize(doc.fileSizeBytes)} • #${doc.tags}",
+                                                docMeta,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
@@ -490,12 +635,48 @@ fun CaseDetailScreen(
     }
 
     if (showReminderDialog && hearings.isNotEmpty()) {
+        val targetHearing = hearings.firstOrNull { it.hearingDate == caseEntity?.nextHearingDate }
+            ?: hearings.first()
         ReminderConfigDialog(
             defaultChannel = defaultEscalationChannel,
             onDismiss = { showReminderDialog = false },
             onConfirm = { offsets, channel ->
-                onScheduleReminders(hearings.first(), offsets, channel)
+                onScheduleReminders(targetHearing, offsets, channel)
                 showReminderDialog = false
+            },
+        )
+    }
+
+    if (showNextHearingDialog && caseEntity != null) {
+        AddNextHearingDialog(
+            caseEntity = caseEntity,
+            onDismiss = { showNextHearingDialog = false },
+            onConfirm = { nextDate, startMins, courtName, courtNo, judge, purpose, business ->
+                onAddNextHearing(nextDate, startMins, courtName, courtNo, judge, purpose, business)
+                showNextHearingDialog = false
+            },
+        )
+    }
+
+    if (showDeleteConfirm && caseEntity != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete Case?") },
+            text = { Text("Are you sure you want to remove \"${caseEntity.caseTitle}\"?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteCase()
+                        onBack()
+                    },
+                    modifier = Modifier.testTag("confirm_delete_case_btn"),
+                ) {
+                    Text(strings.delete)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(strings.cancel) }
             },
         )
     }
@@ -503,15 +684,38 @@ fun CaseDetailScreen(
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
+private fun InfoRow(
+    label: String,
+    value: String,
+    onCallClick: (() -> Unit)? = null,
+    callContentDescription: String = "Call",
+    callTestTag: String? = null,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(2.dp))
-            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = if (onCallClick != null) 4.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(2.dp))
+                Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            }
+            if (onCallClick != null) {
+                IconButton(
+                    onClick = onCallClick,
+                    modifier = if (callTestTag != null) Modifier.testTag(callTestTag) else Modifier,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Call,
+                        contentDescription = callContentDescription,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
         }
     }
 }

@@ -60,4 +60,26 @@ class IndiaCourtDirectoryTest {
             IndiaCourtDirectory.formatCaseReference("Criminal Revision (CRR)", "89", "2024"),
         )
     }
+
+    @Test
+    fun `kakdwip court returns requested courtroom and bench options`() {
+        val south24Courts = IndiaCourtDirectory.courtsForDistrict("West Bengal", "South 24 Parganas")
+        assertTrue(south24Courts.contains(IndiaCourtDirectory.KAKDWIP_COURT_NAME))
+
+        val options = IndiaCourtDirectory.courtroomOptionsForCourt("Kakdwip Court")
+        assertEquals(
+            listOf(
+                "A.C.J.M Court",
+                "J.M Court",
+                "A.D.J -1 Court",
+                "A.D.J -2 Court",
+                "Civil Judge (Jr. Division)",
+                "A.C.J.M- Cum Civil Judge (Sr. Division)",
+                "S.D.M Court",
+                IndiaCourtDirectory.OTHER_OPTION,
+            ),
+            options,
+        )
+        assertTrue(IndiaCourtDirectory.courtroomOptionsForCourt("Alipore District & Sessions Judge Court").isEmpty())
+    }
 }

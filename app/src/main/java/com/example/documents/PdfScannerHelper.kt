@@ -12,6 +12,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 import java.util.UUID
 
 data class PendingPdfAttachment(
@@ -146,7 +147,7 @@ object PdfScannerHelper {
         bytes <= 0L -> "PDF"
         bytes < 1024L -> "$bytes B"
         bytes < 1024L * 1024L -> "${(bytes / 1024L).coerceAtLeast(1)} KB"
-        else -> String.format("%.1f MB", bytes.toDouble() / (1024.0 * 1024.0))
+        else -> String.format(Locale.US, "%.1f MB", bytes.toDouble() / (1024.0 * 1024.0))
     }
 
     fun copySignatureImage(context: Context, chamberId: String, uri: Uri): String? {

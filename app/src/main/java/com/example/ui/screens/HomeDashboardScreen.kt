@@ -60,8 +60,16 @@ import com.example.ui.components.CaseStatusBadge
 import com.example.ui.components.ClashAlertCard
 import com.example.ui.components.CnrMonospaceChip
 import com.example.ui.components.EmptyStateCard
+import com.example.core.util.AppDate
 import com.example.ui.components.SectionHeader
-import java.time.LocalDate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 
 @Composable
 fun HomeDashboardScreen(
@@ -73,10 +81,12 @@ fun HomeDashboardScreen(
     onOpenAddAppointment: () -> Unit,
     onOpenDiary: () -> Unit,
     onToggleTask: (TaskEntity) -> Unit,
+    onAddTask: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
-    val today = LocalDate.now().toString()
+    val today = remember { AppDate.today().toIsoString() }
+    var showAddTaskDialog by remember { mutableStateOf(false) }
     val todayHearings = state.hearings.filter { it.hearingDate == today }
     val upcomingHearings = state.hearings.filter { it.hearingDate > today }.take(5)
     val pendingTasks = state.tasks.filter { !it.isCompleted }
@@ -236,7 +246,11 @@ fun HomeDashboardScreen(
 
         // Pending Tasks
         item {
-            SectionHeader(title = strings.pendingTasks)
+            SectionHeader(
+                title = strings.pendingTasks,
+                actionLabel = "+ Task",
+                onAction = { showAddTaskDialog = true },
+            )
         }
         if (state.tasks.isEmpty()) {
             item {
@@ -275,6 +289,40 @@ fun HomeDashboardScreen(
         }
 
         item { Spacer(Modifier.height(16.dp)) }
+    }
+
+    if (showAddTaskDialog) {
+        var taskTitle by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAddTaskDialog = false },
+            title = { Text("Add Task") },
+            text = {
+                OutlinedTextField(
+                    value = taskTitle,
+                    onValueChange = { taskTitle = it },
+                    label = { Text("Task Title") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("quick_task_title_input"),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (taskTitle.isNotBlank()) {
+                            onAddTask(taskTitle.trim())
+                            showAddTaskDialog = false
+                        }
+                    },
+                    enabled = taskTitle.isNotBlank(),
+                    modifier = Modifier.testTag("save_quick_task_btn"),
+                ) {
+                    Text(strings.save)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddTaskDialog = false }) { Text(strings.cancel) }
+            },
+        )
     }
 }
 

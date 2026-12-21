@@ -1,6 +1,6 @@
 package com.example.domain
 
-import java.time.Year
+import com.example.core.util.AppDate
 
 data class ParsedCnr(
     val normalized: String,
@@ -22,7 +22,7 @@ object CnrValidator {
     fun normalize(raw: String): String =
         raw.uppercase().replace(Regex("[^A-Z0-9]"), "")
 
-    fun validate(raw: String, maxYear: Int = Year.now().value + 1): CnrValidationResult {
+    fun validate(raw: String, maxYear: Int = AppDate.currentYear() + 1): CnrValidationResult {
         val cnr = normalize(raw)
         if (cnr.length != 16) {
             return CnrValidationResult.Invalid(

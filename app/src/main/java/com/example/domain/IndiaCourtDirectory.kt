@@ -193,6 +193,30 @@ object IndiaCourtDirectory {
         return list + OTHER_OPTION
     }
 
+    const val KAKDWIP_COURT_NAME = "Kakdwip Court"
+
+    val kakdwipCourtroomOptions: List<String> = listOf(
+        "A.C.J.M Court",
+        "J.M Court",
+        "A.D.J -1 Court",
+        "A.D.J -2 Court",
+        "Civil Judge (Jr. Division)",
+        "A.C.J.M- Cum Civil Judge (Sr. Division)",
+        "S.D.M Court",
+        OTHER_OPTION,
+    )
+
+    fun courtroomOptionsForCourt(courtName: String): List<String> {
+        return if (
+            courtName.trim().equals(KAKDWIP_COURT_NAME, ignoreCase = true) ||
+            courtName.contains("Kakdwip", ignoreCase = true)
+        ) {
+            kakdwipCourtroomOptions
+        } else {
+            emptyList()
+        }
+    }
+
     private val specialDistrictCourts: Map<String, List<String>> = mapOf(
         "West Bengal|Kolkata" to listOf(
             "Calcutta High Court (Original Side)",
@@ -218,7 +242,7 @@ object IndiaCourtDirectory {
             "Civil Judge (Jr. Div.), Alipore",
             "Baruipur Sub-Divisional Court",
             "Diamond Harbour Sub-Divisional Court",
-            "Kakdwip Court",
+            KAKDWIP_COURT_NAME,
             "Canning Court",
             "Sealdah Court (ACJM / Addl. Sessions)",
             "Family Court, South 24 Parganas",

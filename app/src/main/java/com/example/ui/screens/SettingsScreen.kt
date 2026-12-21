@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DeleteForever
@@ -430,7 +432,10 @@ private fun EditProfileDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit Advocate Profile") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") }, singleLine = true)
                 OutlinedTextField(value = bar, onValueChange = { bar = it }, label = { Text("Bar Enrollment No.") }, singleLine = true)
                 OutlinedTextField(value = court, onValueChange = { court = it }, label = { Text("Primary Court") }, singleLine = true)
@@ -458,14 +463,18 @@ private fun AuditLogDialog(logs: List<AuditLogEntity>, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("Chamber Audit Log") },
         text = {
-            LazyColumn(
-                modifier = Modifier.height(320.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(logs, key = { it.id }) { log ->
-                    Column {
-                        Text("${log.action} • ${log.entityType}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text("${log.actorName}: ${log.details}", style = MaterialTheme.typography.bodySmall)
+            if (logs.isEmpty()) {
+                Text("No audit events recorded yet.", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                LazyColumn(
+                    modifier = Modifier.height(320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(logs, key = { it.id }) { log ->
+                        Column {
+                            Text("${log.action} • ${log.entityType}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text("${log.actorName}: ${log.details}", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }

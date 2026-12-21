@@ -17,13 +17,12 @@ import com.example.data.local.entity.ReminderEntity
 import com.example.data.local.entity.ReminderOffsetType
 import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.UserEntity
+import com.example.core.util.AppDate
 import com.example.domain.CourtCasePayload
 import com.example.notifications.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.LocalDate
-import java.time.ZoneId
 import java.util.UUID
 
 class AdvocateRepository(
@@ -61,6 +60,7 @@ class AdvocateRepository(
         payload: CourtCasePayload? = null,
         petitioners: List<String> = emptyList(),
         respondents: List<String> = emptyList(),
+        respondentRole: String = "RESPONDENT",
     ): String {
         val existingByCnr = if (caseEntity.cnr.isNotBlank()) {
             db.caseDao().findByCnr(caseEntity.chamberId, caseEntity.cnr)
@@ -161,7 +161,7 @@ class AdvocateRepository(
                             chamberId = finalCase.chamberId,
                             caseId = finalCase.id,
                             name = name,
-                            role = "RESPONDENT",
+                            role = respondentRole,
                             createdAt = now,
                             updatedAt = now,
                         )
@@ -206,6 +206,151 @@ class AdvocateRepository(
         logAction(chamberId, actorId, actorName, "CLIENT_DELETED", "Client", clientId, "Soft-deleted client")
     }
 
+    suspend fun resolveOrSyncClientForCase(
+        chamberId: String,
+        requestedClientId: String?,
+        suggestedName: String,
+        primaryMobile: String,
+        secondaryMobile: String,
+        actorId: String,
+        actorName: String,
+    ): String? {
+        val cleanPrimary = primaryMobile.trim()
+        val cleanSecondary = secondaryMobile.trim()
+        if (cleanPrimary.isBlank() && cleanSecondary.isBlank()) {
+            return requestedClientId
+        }
+        val effectivePhone = cleanPrimary.ifBlank { cleanSecondary }
+        val normalizedTarget = normalizePhoneKey(effectivePhone)
+        val clients = db.clientDao().getClientsSnapshot(chamberId)
+        val now = System.currentTimeMillis()
+
+        val matchedClient = when {
+            requestedClientId != null -> clients.firstOrNull { it.id == requestedClientId }
+            else -> clients.firstOrNull {
+                val p = normalizePhoneKey(it.phone)
+                val w = normalizePhoneKey(it.whatsappNumber)
+                (normalizedTarget.isNotEmpty() && (p == normalizedTarget || w == normalizedTarget))
+            }
+        }
+
+        if (matchedClient != null) {
+            val updatedNotes = if (cleanSecondary.isNotBlank() && !matchedClient.notes.contains(cleanSecondary)) {
+                listOf(matchedClient.notes.trim(), "Secondary: $cleanSecondary")
+                    .filter { it.isNotBlank() }
+                    .joinToString("\n")
+            } else {
+                matchedClient.notes
+            }
+            val updatedPhone = if (cleanPrimary.isNotBlank()) cleanPrimary else matchedClient.phone
+            val shouldUpdate = updatedPhone != matchedClient.phone || updatedNotes != matchedClient.notes
+            if (shouldUpdate) {
+                db.clientDao().upsertClient(
+                    matchedClient.copy(
+                        phone = updatedPhone,
+                        whatsappNumber = matchedClient.whatsappNumber.ifBlank { updatedPhone },
+                        notes = updatedNotes,
+                        updatedAt = now,
+                    )
+                )
+            }
+            return matchedClient.id
+        }
+
+        val newClient = ClientEntity(
+            id = "cli_${UUID.randomUUID().toString().take(8)}",
+            chamberId = chamberId,
+            fullName = suggestedName.trim().ifBlank { "Client ($effectivePhone)" },
+            phone = effectivePhone,
+            whatsappNumber = effectivePhone,
+            notes = if (cleanPrimary.isNotBlank() && cleanSecondary.isNotBlank()) "Secondary: $cleanSecondary" else "",
+            createdAt = now,
+            updatedAt = now,
+        )
+        db.clientDao().upsertClient(newClient)
+        logAction(chamberId, actorId, actorName, "CLIENT_AUTO_CREATED", "Client", newClient.id, "${newClient.fullName} ($effectivePhone)")
+        return newClient.id
+    }
+
+    private fun normalizePhoneKey(raw: String): String {
+        val digits = raw.filter { it.isDigit() }
+        return if (digits.length > 10) digits.takeLast(10) else digits
+    }
+
+    suspend fun addNextHearingForCase(
+        caseEntity: CaseEntity,
+        nextDate: String,
+        startTimeMinutes: Int,
+        courtName: String,
+        courtNumber: String,
+        judgeName: String,
+        purpose: String,
+        businessRecorded: String,
+        actorId: String,
+        actorName: String,
+    ) {
+        val now = System.currentTimeMillis()
+        val existingForCase = db.hearingDao().getHearingsSnapshot(caseEntity.chamberId)
+            .filter { it.caseId == caseEntity.id && !it.isPersonalAppointment }
+            .sortedByDescending { it.hearingDate }
+
+        // Record what happened on the previous/today's hearing if note was entered
+        val prevHearing = existingForCase.firstOrNull { it.hearingDate <= nextDate }
+            ?: existingForCase.firstOrNull()
+        if (prevHearing != null && (businessRecorded.isNotBlank() || prevHearing.nextDateSet.isBlank())) {
+            val combinedBusiness = listOf(prevHearing.businessRecorded.trim(), businessRecorded.trim())
+                .filter { it.isNotBlank() }
+                .distinct()
+                .joinToString("\n")
+            db.hearingDao().upsertHearing(
+                prevHearing.copy(
+                    businessRecorded = combinedBusiness,
+                    nextDateSet = nextDate,
+                    updatedAt = now,
+                )
+            )
+        }
+
+        // Always append a brand-new hearing row so full history grows every time a date is given
+        val newHearing = HearingEntity(
+            id = "hr_${UUID.randomUUID().toString().take(8)}",
+            chamberId = caseEntity.chamberId,
+            caseId = caseEntity.id,
+            hearingDate = nextDate,
+            startTimeMinutes = startTimeMinutes,
+            durationMinutes = 45,
+            courtName = courtName.ifBlank { caseEntity.courtName },
+            courtNumber = courtNumber.ifBlank { caseEntity.courtNumber },
+            judgeName = judgeName.ifBlank { caseEntity.judgeName },
+            purpose = purpose.ifBlank { caseEntity.stage.ifBlank { "Next Hearing" } },
+            createdAt = now,
+            updatedAt = now,
+        )
+        db.hearingDao().upsertHearing(newHearing)
+
+        // Update case's active next hearing date and stage
+        db.caseDao().upsertCase(
+            caseEntity.copy(
+                nextHearingDate = nextDate,
+                stage = purpose.ifBlank { caseEntity.stage },
+                courtName = courtName.ifBlank { caseEntity.courtName },
+                courtNumber = courtNumber.ifBlank { caseEntity.courtNumber },
+                judgeName = judgeName.ifBlank { caseEntity.judgeName },
+                updatedAt = now,
+            )
+        )
+
+        logAction(
+            caseEntity.chamberId,
+            actorId,
+            actorName,
+            "NEXT_HEARING_ADDED",
+            "Case",
+            caseEntity.id,
+            "Next date $nextDate (${purpose.ifBlank { "Hearing" }})",
+        )
+    }
+
     suspend fun addHearingOrAppointment(hearing: HearingEntity, actorId: String, actorName: String) {
         db.hearingDao().upsertHearing(hearing)
         logAction(
@@ -228,22 +373,21 @@ class AdvocateRepository(
         actorId: String,
         actorName: String,
     ) {
-        val date = runCatching { LocalDate.parse(hearing.hearingDate) }.getOrNull() ?: LocalDate.now()
+        val date = AppDate.parseIso(hearing.hearingDate) ?: AppDate.today()
         val now = System.currentTimeMillis()
-        val zone = ZoneId.systemDefault()
 
         offsets.forEach { offset ->
-            val targetDateTime = when (offset) {
-                ReminderOffsetType.ONE_DAY_BEFORE -> date.minusDays(1).atTime(19, 0)
-                ReminderOffsetType.MORNING_OF -> date.atTime(8, 0)
+            val triggerMillis = when (offset) {
+                ReminderOffsetType.ONE_DAY_BEFORE -> date.minusDays(1).toEpochMillisAt(19, 0)
+                ReminderOffsetType.MORNING_OF -> date.toEpochMillisAt(8, 0)
                 ReminderOffsetType.ONE_HOUR_BEFORE -> {
                     val slotHour = (hearing.startTimeMinutes / 60).coerceIn(1, 23)
                     val slotMin = (hearing.startTimeMinutes % 60).coerceIn(0, 59)
-                    date.atTime(slotHour, slotMin).minusHours(1)
+                    val targetTotalMins = (slotHour * 60 + slotMin - 60).coerceAtLeast(0)
+                    date.toEpochMillisAt(targetTotalMins / 60, targetTotalMins % 60)
                 }
-                ReminderOffsetType.CUSTOM -> date.atTime(9, 0)
+                ReminderOffsetType.CUSTOM -> date.toEpochMillisAt(9, 0)
             }
-            val triggerMillis = targetDateTime.atZone(zone).toInstant().toEpochMilli()
             val reminder = ReminderEntity(
                 id = "rem_${UUID.randomUUID().toString().take(8)}",
                 chamberId = chamberId,
@@ -310,6 +454,7 @@ class AdvocateRepository(
         val hearings = db.hearingDao().getHearingsSnapshot(chamberId)
         val notes = db.noteDao().getNotesSnapshot(chamberId)
         val tasks = db.taskAndReminderDao().getTasksSnapshot(chamberId)
+        val parties = db.caseDao().getPartiesSnapshot(chamberId)
 
         val root = JSONObject().apply {
             put("version", 1)
@@ -346,15 +491,26 @@ class AdvocateRepository(
                     put(JSONObject().apply {
                         put("id", h.id); put("caseId", h.caseId ?: ""); put("hearingDate", h.hearingDate)
                         put("startTimeMinutes", h.startTimeMinutes); put("durationMinutes", h.durationMinutes)
-                        put("courtName", h.courtName); put("purpose", h.purpose)
+                        put("courtName", h.courtName); put("courtNumber", h.courtNumber)
+                        put("judgeName", h.judgeName); put("purpose", h.purpose)
+                        put("businessRecorded", h.businessRecorded); put("nextDateSet", h.nextDateSet)
                         put("isPersonalAppointment", h.isPersonalAppointment); put("appointmentTitle", h.appointmentTitle)
+                    })
+                }
+            })
+            put("parties", JSONArray().apply {
+                parties.forEach { p ->
+                    put(JSONObject().apply {
+                        put("id", p.id); put("caseId", p.caseId); put("name", p.name)
+                        put("role", p.role); put("advocateName", p.advocateName)
                     })
                 }
             })
             put("notes", JSONArray().apply {
                 notes.forEach { n ->
                     put(JSONObject().apply {
-                        put("id", n.id); put("caseId", n.caseId); put("title", n.title); put("content", n.content)
+                        put("id", n.id); put("caseId", n.caseId); put("hearingId", n.hearingId ?: "")
+                        put("title", n.title); put("content", n.content); put("isPinned", n.isPinned)
                     })
                 }
             })
@@ -429,6 +585,60 @@ class AdvocateRepository(
                 restored++
             }
         }
+        root.optJSONArray("parties")?.let { arr ->
+            val partyList = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        CasePartyEntity(
+                            id = o.getString("id"),
+                            chamberId = chamberId,
+                            caseId = o.getString("caseId"),
+                            name = o.getString("name"),
+                            role = o.optString("role", "PETITIONER"),
+                            advocateName = o.optString("advocateName"),
+                            createdAt = now,
+                            updatedAt = now,
+                        )
+                    )
+                }
+            }
+            if (partyList.isNotEmpty()) {
+                db.caseDao().upsertParties(partyList)
+                restored += partyList.size
+            }
+        }
+        root.optJSONArray("hearings")?.let { arr ->
+            val hearingList = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        HearingEntity(
+                            id = o.getString("id"),
+                            chamberId = chamberId,
+                            caseId = o.optString("caseId").ifBlank { null },
+                            hearingDate = o.getString("hearingDate"),
+                            startTimeMinutes = o.optInt("startTimeMinutes", 630),
+                            durationMinutes = o.optInt("durationMinutes", 45),
+                            courtName = o.optString("courtName"),
+                            courtNumber = o.optString("courtNumber"),
+                            judgeName = o.optString("judgeName"),
+                            purpose = o.optString("purpose"),
+                            businessRecorded = o.optString("businessRecorded"),
+                            nextDateSet = o.optString("nextDateSet"),
+                            isPersonalAppointment = o.optBoolean("isPersonalAppointment", false),
+                            appointmentTitle = o.optString("appointmentTitle"),
+                            createdAt = now,
+                            updatedAt = now,
+                        )
+                    )
+                }
+            }
+            if (hearingList.isNotEmpty()) {
+                db.hearingDao().upsertHearings(hearingList)
+                restored += hearingList.size
+            }
+        }
         root.optJSONArray("notes")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
@@ -437,8 +647,28 @@ class AdvocateRepository(
                         id = o.getString("id"),
                         chamberId = chamberId,
                         caseId = o.getString("caseId"),
+                        hearingId = o.optString("hearingId").ifBlank { null },
                         title = o.getString("title"),
                         content = o.getString("content"),
+                        isPinned = o.optBoolean("isPinned", false),
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                )
+                restored++
+            }
+        }
+        root.optJSONArray("tasks")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                db.taskAndReminderDao().upsertTask(
+                    TaskEntity(
+                        id = o.getString("id"),
+                        chamberId = chamberId,
+                        caseId = o.optString("caseId").ifBlank { null },
+                        title = o.getString("title"),
+                        dueDate = o.optString("dueDate"),
+                        isCompleted = o.optBoolean("isCompleted", false),
                         createdAt = now,
                         updatedAt = now,
                     )

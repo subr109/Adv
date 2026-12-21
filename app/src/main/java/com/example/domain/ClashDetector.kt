@@ -1,6 +1,7 @@
 package com.example.domain
 
 import com.example.data.local.entity.HearingEntity
+import java.util.Locale
 
 data class HearingClash(
     val date: String,
@@ -51,6 +52,6 @@ object ClashDetector {
             h24 > 12 -> h24 - 12
             else -> h24
         }
-        return "%d:%02d %s".format(h12, m, amPm)
+        return String.format(Locale.US, "%d:%02d %s", h12, m, amPm)
     }
 }

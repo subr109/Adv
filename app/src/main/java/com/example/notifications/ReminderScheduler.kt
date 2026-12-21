@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.net.toUri
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.entity.NotificationChannelType
@@ -31,7 +32,7 @@ class SmsComposerEscalationAdapter : NotificationEscalationProvider {
     override val channel = NotificationChannelType.SMS
     override fun dispatch(context: Context, title: String, message: String, phone: String?) {
         val target = phone.orEmpty().trim()
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$target")).apply {
+        val intent = Intent(Intent.ACTION_SENDTO, "smsto:$target".toUri()).apply {
             putExtra("sms_body", "$title\n$message")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -45,7 +46,7 @@ class WhatsAppEscalationAdapter : NotificationEscalationProvider {
         val digits = phone.orEmpty().filter { it.isDigit() }
         val encoded = Uri.encode("*$title*\n$message")
         val url = if (digits.isNotEmpty()) "https://wa.me/$digits?text=$encoded" else "https://wa.me/?text=$encoded"
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }
@@ -87,7 +88,9 @@ object ReminderScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val triggerAt = maxOf(reminder.triggerAtMillis, System.currentTimeMillis() + 5_000L)
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
+        }
     }
 
     fun showLocalNotification(context: Context, title: String, body: String, notificationId: Int) {

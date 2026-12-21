@@ -60,11 +60,8 @@ import com.example.ui.components.AddNoteDialog
 import com.example.ui.components.ClashAlertCard
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ReminderConfigDialog
+import com.example.core.util.AppDate
 import com.example.ui.theme.ClashAlertFg
-import java.time.DayOfWeek
-import java.time.LocalDate
-import java.time.YearMonth
-import java.time.format.TextStyle
 import java.util.Locale
 
 enum class DiaryViewMode { DAY, WEEK, MONTH }
@@ -83,7 +80,7 @@ fun DiaryScreen(
 ) {
     val strings = LocalAppStrings.current
     var viewMode by remember { mutableStateOf(DiaryViewMode.DAY) }
-    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var selectedDate by remember { mutableStateOf(AppDate.today()) }
     var showAddAppointment by remember { mutableStateOf(false) }
     var noteTargetHearing by remember { mutableStateOf<HearingEntity?>(null) }
     var reminderTargetHearing by remember { mutableStateOf<HearingEntity?>(null) }
@@ -94,18 +91,18 @@ fun DiaryScreen(
 
     val visibleHearings = remember(hearings, viewMode, selectedDate) {
         when (viewMode) {
-            DiaryViewMode.DAY -> hearings.filter { it.hearingDate == selectedDate.toString() }
+            DiaryViewMode.DAY -> hearings.filter { it.hearingDate == selectedDate.toIsoString() }
             DiaryViewMode.WEEK -> {
-                val startOfWeek = selectedDate.with(DayOfWeek.MONDAY)
+                val startOfWeek = selectedDate.startOfWeekMonday()
                 val endOfWeek = startOfWeek.plusDays(6)
                 hearings.filter {
-                    val d = runCatching { LocalDate.parse(it.hearingDate) }.getOrNull()
-                    d != null && !d.isBefore(startOfWeek) && !d.isAfter(endOfWeek)
+                    val d = AppDate.parseIso(it.hearingDate)
+                    d != null && d >= startOfWeek && d <= endOfWeek
                 }
             }
             DiaryViewMode.MONTH -> {
-                val ym = YearMonth.from(selectedDate)
-                hearings.filter { it.hearingDate.startsWith(ym.toString()) }
+                val ymKey = selectedDate.toYearMonthKey()
+                hearings.filter { it.hearingDate.startsWith(ymKey) }
             }
         }
     }
@@ -151,14 +148,14 @@ fun DiaryScreen(
                     }) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous")
                     }
-                    TextButton(onClick = { selectedDate = LocalDate.now() }) {
+                    TextButton(onClick = { selectedDate = AppDate.today() }) {
                         val headerText = when (viewMode) {
-                            DiaryViewMode.DAY -> selectedDate.toString()
+                            DiaryViewMode.DAY -> selectedDate.toIsoString()
                             DiaryViewMode.WEEK -> {
-                                val s = selectedDate.with(DayOfWeek.MONDAY)
+                                val s = selectedDate.startOfWeekMonday()
                                 "$s — ${s.plusDays(6)}"
                             }
-                            DiaryViewMode.MONTH -> "${selectedDate.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${selectedDate.year}"
+                            DiaryViewMode.MONTH -> "${selectedDate.monthDisplayName(Locale.getDefault())} ${selectedDate.year}"
                         }
                         Text(headerText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
@@ -178,7 +175,7 @@ fun DiaryScreen(
             if (viewMode == DiaryViewMode.MONTH) {
                 item {
                     MonthGridCard(
-                        yearMonth = YearMonth.from(selectedDate),
+                        monthSeed = selectedDate,
                         selectedDate = selectedDate,
                         hearingDates = hearingDates,
                         clashDates = clashDates,
@@ -280,16 +277,16 @@ fun DiaryScreen(
 
 @Composable
 private fun MonthGridCard(
-    yearMonth: YearMonth,
-    selectedDate: LocalDate,
+    monthSeed: AppDate,
+    selectedDate: AppDate,
     hearingDates: Set<String>,
     clashDates: Set<String>,
-    onSelectDate: (LocalDate) -> Unit,
+    onSelectDate: (AppDate) -> Unit,
 ) {
-    val firstDay = yearMonth.atDay(1)
-    val startOffset = firstDay.dayOfWeek.value - 1 // Mon=0 .. Sun=6
-    val totalDays = yearMonth.lengthOfMonth()
-    val cells = (0 until startOffset).map { null } + (1..totalDays).map { yearMonth.atDay(it) }
+    val firstDay = AppDate.of(monthSeed.year, monthSeed.month, 1) ?: monthSeed
+    val startOffset = firstDay.dayOfWeekIso() - 1 // Mon=0 .. Sun=6
+    val totalDays = firstDay.lengthOfMonth()
+    val cells = (0 until startOffset).map { null } + (1..totalDays).mapNotNull { AppDate.of(monthSeed.year, monthSeed.month, it) }
     val weeks = cells.chunked(7)
 
     Card(

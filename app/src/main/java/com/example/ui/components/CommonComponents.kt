@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.WarningAmber
@@ -54,9 +56,9 @@ import com.example.ui.theme.StatusArchivedBg
 import com.example.ui.theme.StatusArchivedFg
 import com.example.ui.theme.StatusDisposedBg
 import com.example.ui.theme.StatusDisposedFg
+import com.example.core.util.AppDate
 import com.example.ui.theme.StatusPendingBg
 import com.example.ui.theme.StatusPendingFg
-import java.time.LocalDate
 
 @Composable
 fun CaseStatusBadge(statusName: String, modifier: Modifier = Modifier) {
@@ -246,7 +248,7 @@ fun AddNoteDialog(
 
 @Composable
 fun AddAppointmentDialog(
-    defaultDate: String = LocalDate.now().toString(),
+    defaultDate: String = AppDate.today().toIsoString(),
     onDismiss: () -> Unit,
     onSave: (title: String, date: String, startMinutes: Int, location: String, notes: String) -> Unit,
 ) {
@@ -256,12 +258,16 @@ fun AddAppointmentDialog(
     var hour by remember { mutableIntStateOf(16) }
     var location by remember { mutableStateOf("Chamber Conference") }
     var notes by remember { mutableStateOf("") }
+    val isDateValid = remember(date) { AppDate.parseIso(date.trim()) != null }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(strings.personalAppointment) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -274,6 +280,10 @@ fun AddAppointmentDialog(
                     onValueChange = { date = it },
                     label = { Text("Date (YYYY-MM-DD)") },
                     singleLine = true,
+                    isError = date.isNotBlank() && !isDateValid,
+                    supportingText = if (date.isNotBlank() && !isDateValid) {
+                        { Text("Use YYYY-MM-DD format") }
+                    } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -302,8 +312,8 @@ fun AddAppointmentDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (title.isNotBlank()) onSave(title, date, hour * 60, location, notes) },
-                enabled = title.isNotBlank(),
+                onClick = { if (title.isNotBlank() && isDateValid) onSave(title.trim(), date.trim(), hour * 60, location.trim(), notes.trim()) },
+                enabled = title.isNotBlank() && isDateValid,
                 modifier = Modifier.testTag("save_appointment_button"),
             ) {
                 Text(strings.save)

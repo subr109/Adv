@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -74,6 +76,7 @@ private sealed class AppSubRoute {
     data object None : AppSubRoute()
     data object AddCase : AppSubRoute()
     data class CaseDetail(val caseId: String) : AppSubRoute()
+    data class EditCase(val caseId: String) : AppSubRoute()
 }
 
 class MainActivity : ComponentActivity() {
@@ -187,13 +190,18 @@ private fun AdvocateDeskMainShell(
     }
 
     if (subRoute != AppSubRoute.None) {
-        BackHandler { subRoute = AppSubRoute.None }
+        BackHandler {
+            subRoute = when (val current = subRoute) {
+                is AppSubRoute.EditCase -> AppSubRoute.CaseDetail(current.caseId)
+                else -> AppSubRoute.None
+            }
+        }
         when (val route = subRoute) {
             AppSubRoute.AddCase -> {
                 AddCaseScreen(
                     clients = state.clients,
                     onBack = { subRoute = AppSubRoute.None },
-                    onSaveCase = { petitioners, respondents, stateName, districtName, courtName, policeNo, caseType, caseNo, year, primaryMob, secondaryMob, courtNo, judge, nextDate, stage, acts, tags, status, clientId, pendingPdfs ->
+                    onSaveCase = { petitioners, respondents, stateName, districtName, courtName, policeNo, caseType, caseNo, year, primaryMob, secondaryMob, courtNo, judge, nextDate, stage, acts, tags, status, clientId, pendingPdfs, isStateMode ->
                         viewModel.saveCase(
                             petitioners = petitioners,
                             respondents = respondents,
@@ -215,12 +223,59 @@ private fun AdvocateDeskMainShell(
                             status = status,
                             clientId = clientId,
                             pendingPdfs = pendingPdfs,
+                            isStateMode = isStateMode,
                             onSaved = { savedId ->
                                 subRoute = AppSubRoute.CaseDetail(savedId)
                             },
                         )
                     },
                 )
+            }
+            is AppSubRoute.EditCase -> {
+                val caseEntity by viewModel.observeCase(route.caseId).collectAsStateWithLifecycle(initialValue = null)
+                val parties by viewModel.observeCaseParties(route.caseId).collectAsStateWithLifecycle(initialValue = emptyList())
+                val existing = caseEntity
+                if (existing != null) {
+                    AddCaseScreen(
+                        clients = state.clients,
+                        existingCase = existing,
+                        existingParties = parties,
+                        onBack = { subRoute = AppSubRoute.CaseDetail(route.caseId) },
+                        onSaveCase = { petitioners, respondents, stateName, districtName, courtName, policeNo, caseType, caseNo, year, primaryMob, secondaryMob, courtNo, judge, nextDate, stage, acts, tags, status, clientId, pendingPdfs, isStateMode ->
+                            viewModel.saveCase(
+                                existingId = route.caseId,
+                                petitioners = petitioners,
+                                respondents = respondents,
+                                stateName = stateName,
+                                districtName = districtName,
+                                courtName = courtName,
+                                policeCaseNumber = policeNo,
+                                caseType = caseType,
+                                caseNumber = caseNo,
+                                caseYear = year,
+                                primaryMobile = primaryMob,
+                                secondaryMobile = secondaryMob,
+                                courtNumber = courtNo,
+                                judgeName = judge,
+                                nextHearingDate = nextDate,
+                                stage = stage,
+                                acts = acts,
+                                tags = tags,
+                                status = status,
+                                clientId = clientId,
+                                pendingPdfs = pendingPdfs,
+                                isStateMode = isStateMode,
+                                onSaved = { savedId ->
+                                    subRoute = AppSubRoute.CaseDetail(savedId)
+                                },
+                            )
+                        },
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
             }
             is AppSubRoute.CaseDetail -> {
                 val caseEntity by viewModel.observeCase(route.caseId).collectAsStateWithLifecycle(initialValue = null)
@@ -241,7 +296,22 @@ private fun AdvocateDeskMainShell(
                     documents = docs,
                     defaultEscalationChannel = state.settings.defaultEscalationChannel,
                     onBack = { subRoute = AppSubRoute.None },
+                    onEditCase = { subRoute = AppSubRoute.EditCase(route.caseId) },
                     onDeleteCase = { viewModel.deleteCase(route.caseId) },
+                    onAddNextHearing = { nextDate, startTimeMinutes, courtName, courtNumber, judgeName, purpose, businessRecorded ->
+                        caseEntity?.let { currentCase ->
+                            viewModel.addNextHearingForCase(
+                                caseEntity = currentCase,
+                                nextDate = nextDate,
+                                startTimeMinutes = startTimeMinutes,
+                                courtName = courtName,
+                                courtNumber = courtNumber,
+                                judgeName = judgeName,
+                                purpose = purpose,
+                                businessRecorded = businessRecorded,
+                            )
+                        }
+                    },
                     onAddNote = { title, content, pinned ->
                         viewModel.addNote(route.caseId, null, title, content, pinned)
                     },
@@ -344,6 +414,7 @@ private fun AdvocateDeskMainShell(
                             onOpenAddAppointment = { showQuickAppointmentDialog = true },
                             onOpenDiary = { activeTab = MainTab.DIARY },
                             onToggleTask = viewModel::toggleTask,
+                            onAddTask = { title -> viewModel.addQuickTask(null, title) },
                         )
                         MainTab.CASES -> CasesListScreen(
                             cases = state.cases,

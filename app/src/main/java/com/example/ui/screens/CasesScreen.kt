@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
@@ -25,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -48,6 +50,7 @@ import com.example.domain.IndiaCourtDirectory
 import com.example.ui.components.CaseStatusBadge
 import com.example.ui.components.CnrMonospaceChip
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.rememberDirectCaller
 
 @Composable
 fun CasesListScreen(
@@ -59,6 +62,7 @@ fun CasesListScreen(
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
+    val placeDirectCall = rememberDirectCaller()
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf<CaseStatus?>(null) }
     var selectedCourtFilter by remember { mutableStateOf<String?>(null) }
@@ -168,10 +172,13 @@ fun CasesListScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(filteredCases, key = { it.id }) { cs ->
+                        val linkedClient = cs.clientId?.let { clientMap[it] }
                         CaseCardRow(
                             caseEntity = cs,
-                            clientName = cs.clientId?.let { clientMap[it]?.fullName },
+                            clientName = linkedClient?.fullName,
+                            clientPhone = linkedClient?.phone,
                             documentCount = documentCountsByCase[cs.id] ?: 0,
+                            onCall = placeDirectCall,
                             onClick = { onOpenCase(cs.id) },
                         )
                     }
@@ -195,9 +202,14 @@ fun CasesListScreen(
 private fun CaseCardRow(
     caseEntity: CaseEntity,
     clientName: String?,
+    clientPhone: String?,
     documentCount: Int,
+    onCall: (String) -> Unit,
     onClick: () -> Unit,
 ) {
+    val callableNumber = remember(caseEntity.primaryMobile, caseEntity.secondaryMobile, clientPhone) {
+        caseEntity.primaryMobile.ifBlank { caseEntity.secondaryMobile.ifBlank { clientPhone.orEmpty() } }
+    }
     val refBadge = remember(caseEntity.caseType, caseEntity.caseNumber, caseEntity.caseYear, caseEntity.cnr) {
         IndiaCourtDirectory.formatCaseReference(
             caseType = caseEntity.caseType,
@@ -226,7 +238,22 @@ private fun CaseCardRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 CnrMonospaceChip(cnr = refBadge)
-                CaseStatusBadge(statusName = caseEntity.status)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CaseStatusBadge(statusName = caseEntity.status)
+                    if (callableNumber.isNotBlank()) {
+                        IconButton(
+                            onClick = { onCall(callableNumber) },
+                            modifier = Modifier.testTag("case_card_call_${caseEntity.id}"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Call,
+                                contentDescription = "Call client",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
             }
             Text(
                 text = caseEntity.caseTitle,

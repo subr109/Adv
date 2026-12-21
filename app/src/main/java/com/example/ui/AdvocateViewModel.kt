@@ -27,6 +27,7 @@ import com.example.data.local.entity.ReminderOffsetType
 import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.UserEntity
 import com.example.data.preferences.AppSettingsState
+import com.example.core.util.AppDate
 import com.example.documents.PdfScannerHelper
 import com.example.documents.PendingPdfAttachment
 import com.example.domain.ClashDetector
@@ -40,12 +41,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.LocalDate
 import java.util.UUID
 
 data class ChamberDashboardData(
@@ -118,23 +120,27 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
 
     private data class Tuple5<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
 
+    private val activeChamberIdFlow: Flow<String> = prefs.settingsFlow
+        .map { it.activeChamberId }
+        .distinctUntilChanged()
+
     fun observeCase(caseId: String): Flow<CaseEntity?> =
-        repo.observeCase(uiState.value.settings.activeChamberId, caseId)
+        activeChamberIdFlow.flatMapLatest { cid -> repo.observeCase(cid, caseId) }
 
     fun observeCaseParties(caseId: String): Flow<List<CasePartyEntity>> =
-        repo.observeParties(uiState.value.settings.activeChamberId, caseId)
+        activeChamberIdFlow.flatMapLatest { cid -> repo.observeParties(cid, caseId) }
 
     fun observeCaseHearings(caseId: String): Flow<List<HearingEntity>> =
-        repo.observeHearingsForCase(uiState.value.settings.activeChamberId, caseId)
+        activeChamberIdFlow.flatMapLatest { cid -> repo.observeHearingsForCase(cid, caseId) }
 
     fun observeCaseOrders(caseId: String): Flow<List<OrderEntity>> =
-        repo.observeOrders(uiState.value.settings.activeChamberId, caseId)
+        activeChamberIdFlow.flatMapLatest { cid -> repo.observeOrders(cid, caseId) }
 
     fun observeCaseNotes(caseId: String): Flow<List<NoteEntity>> =
-        repo.observeNotesForCase(uiState.value.settings.activeChamberId, caseId)
+        activeChamberIdFlow.flatMapLatest { cid -> repo.observeNotesForCase(cid, caseId) }
 
     fun observeCaseDocuments(caseId: String): Flow<List<DocumentEntity>> =
-        repo.observeDocumentsForCase(uiState.value.settings.activeChamberId, caseId)
+        activeChamberIdFlow.flatMapLatest { cid -> repo.observeDocumentsForCase(cid, caseId) }
 
     fun clearSnackbar() {
         _snackbarMessage.value = null
@@ -269,6 +275,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
         status: CaseStatus = CaseStatus.PENDING,
         clientId: String? = null,
         pendingPdfs: List<PendingPdfAttachment> = emptyList(),
+        isStateMode: Boolean = false,
         onSaved: (String) -> Unit = {},
     ) {
         viewModelScope.launch {
@@ -278,6 +285,11 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
             val actorId = state.settings.activeUserId
             val actorName = state.currentUser?.fullName ?: "Advocate"
             val id = existingId ?: "case_${UUID.randomUUID().toString().take(8)}"
+            val existingCase = if (existingId != null) {
+                uiState.value.cases.firstOrNull { it.id == existingId }
+            } else {
+                null
+            }
             val cleanPetitioners = petitioners.map { it.trim() }.filter { it.isNotBlank() }
             val cleanRespondents = respondents.map { it.trim() }.filter { it.isNotBlank() }
             val composedTitle = IndiaCourtDirectory.composeCaseTitle(
@@ -286,11 +298,26 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 fallback = IndiaCourtDirectory.formatCaseReference(caseType, caseNumber, caseYear)
                     .ifBlank { "New Case" },
             )
+            // Automatically create/sync client entry from the case mobile number so it shows in Clients tab
+            val suggestedClientName = if (isStateMode) {
+                cleanRespondents.firstOrNull() ?: composedTitle
+            } else {
+                cleanPetitioners.firstOrNull() ?: composedTitle
+            }
+            val resolvedClientId = repo.resolveOrSyncClientForCase(
+                chamberId = cid,
+                requestedClientId = clientId ?: existingCase?.clientId,
+                suggestedName = suggestedClientName,
+                primaryMobile = primaryMobile,
+                secondaryMobile = secondaryMobile,
+                actorId = actorId,
+                actorName = actorName,
+            )
             val entity = CaseEntity(
                 id = id,
                 chamberId = cid,
-                clientId = clientId,
-                cnr = "",
+                clientId = resolvedClientId,
+                cnr = existingCase?.cnr.orEmpty(),
                 caseNumber = caseNumber.trim(),
                 caseYear = caseYear.trim(),
                 policeCaseNumber = policeCaseNumber.trim(),
@@ -303,14 +330,18 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 courtName = courtName.trim().ifBlank { "District Court" },
                 courtNumber = courtNumber.trim(),
                 judgeName = judgeName.trim(),
+                filingDate = existingCase?.filingDate.orEmpty(),
+                firstHearingDate = existingCase?.firstHearingDate.orEmpty(),
                 nextHearingDate = nextHearingDate.trim(),
                 status = status.name,
                 stage = stage.trim(),
                 acts = acts.trim(),
                 tags = tags.trim(),
+                petitionerAdvocate = existingCase?.petitionerAdvocate.orEmpty(),
+                respondentAdvocate = existingCase?.respondentAdvocate.orEmpty(),
                 dataSource = CourtDataSource.MANUAL.name,
                 lastSyncedAt = now,
-                createdAt = now,
+                createdAt = existingCase?.createdAt ?: now,
                 updatedAt = now,
             )
             val savedId = repo.upsertCaseWithAutoHearing(
@@ -319,6 +350,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 actorName = actorName,
                 petitioners = cleanPetitioners,
                 respondents = cleanRespondents,
+                respondentRole = if (isStateMode) "ACCUSED" else "RESPONDENT",
             )
             if (pendingPdfs.isNotEmpty()) {
                 var addedCount = 0
@@ -351,10 +383,42 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 if (addedCount > 0) {
-                    showMessage("Case saved with $addedCount PDF${if (addedCount == 1) "" else "s"}")
+                    showMessage("Case ${if (existingId != null) "updated" else "saved"} with $addedCount PDF${if (addedCount == 1) "" else "s"}")
+                } else {
+                    showMessage(if (existingId != null) "Case details updated" else "Case saved")
                 }
+            } else {
+                showMessage(if (existingId != null) "Case details updated" else "Case saved")
             }
             onSaved(savedId)
+        }
+    }
+
+    fun addNextHearingForCase(
+        caseEntity: CaseEntity,
+        nextDate: String,
+        startTimeMinutes: Int,
+        courtName: String,
+        courtNumber: String,
+        judgeName: String,
+        purpose: String,
+        businessRecorded: String,
+    ) {
+        viewModelScope.launch {
+            val state = uiState.value
+            repo.addNextHearingForCase(
+                caseEntity = caseEntity,
+                nextDate = nextDate.trim(),
+                startTimeMinutes = startTimeMinutes,
+                courtName = courtName.trim(),
+                courtNumber = courtNumber.trim(),
+                judgeName = judgeName.trim(),
+                purpose = purpose.trim(),
+                businessRecorded = businessRecorded.trim(),
+                actorId = state.settings.activeUserId,
+                actorName = state.currentUser?.fullName ?: "Advocate",
+            )
+            showMessage("Next hearing date added: $nextDate")
         }
     }
 
@@ -409,6 +473,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 state.settings.activeUserId,
                 state.currentUser?.fullName ?: "Advocate",
             )
+            showMessage("Client deleted")
         }
     }
 
@@ -597,6 +662,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 state.settings.activeUserId,
                 state.currentUser?.fullName ?: "Advocate",
             )
+            showMessage("Document removed")
         }
     }
 
@@ -629,12 +695,13 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                     chamberId = state.settings.activeChamberId,
                     caseId = caseId,
                     title = title,
-                    dueDate = LocalDate.now().toString(),
+                    dueDate = AppDate.today().toIsoString(),
                     assignedToUserId = state.settings.activeUserId,
                     createdAt = now,
                     updatedAt = now,
                 )
             )
+            showMessage("Task added")
         }
     }
 
@@ -649,24 +716,28 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
 
     fun exportBackupAndShare(context: Context) {
         viewModelScope.launch {
-            val state = uiState.value
-            val json = withContext(Dispatchers.IO) {
-                repo.exportChamberBackupJson(
-                    state.settings.activeChamberId,
-                    state.settings.activeUserId,
-                    state.currentUser?.fullName ?: "Advocate",
-                )
+            runCatching {
+                val state = uiState.value
+                val json = withContext(Dispatchers.IO) {
+                    repo.exportChamberBackupJson(
+                        state.settings.activeChamberId,
+                        state.settings.activeUserId,
+                        state.currentUser?.fullName ?: "Advocate",
+                    )
+                }
+                val dir = File(context.cacheDir, "exports").apply { if (!exists()) mkdirs() }
+                val outFile = File(dir, "advocatedesk_backup_${AppDate.today().toIsoString()}.json")
+                withContext(Dispatchers.IO) { outFile.writeText(json) }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Export AdvocateDesk Backup"))
+            }.onFailure {
+                showMessage("Could not export backup: ${it.message}")
             }
-            val dir = File(context.cacheDir, "exports").apply { if (!exists()) mkdirs() }
-            val outFile = File(dir, "advocatedesk_backup_${LocalDate.now()}.json")
-            withContext(Dispatchers.IO) { outFile.writeText(json) }
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
-            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/json"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(Intent.createChooser(shareIntent, "Export AdvocateDesk Backup"))
         }
     }
 
