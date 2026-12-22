@@ -80,7 +80,12 @@ object GoogleDriveSyncClient {
 
         httpClient.newCall(request).execute().use { response ->
             if (response.code == 401) throw DriveUnauthorizedException()
-            if (!response.isSuccessful) return null
+            if (response.code == 403) {
+                throw IllegalStateException("Google Drive API access denied (HTTP 403). Enable Google Drive API in Google Cloud Console.")
+            }
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Google Drive check failed (HTTP ${response.code}).")
+            }
             val body = response.body?.string() ?: return null
             val files = runCatching { JSONObject(body).optJSONArray("files") }.getOrNull() ?: return null
             if (files.length() == 0) return null
@@ -135,7 +140,12 @@ object GoogleDriveSyncClient {
 
         httpClient.newCall(request).execute().use { response ->
             if (response.code == 401) throw DriveUnauthorizedException()
-            if (!response.isSuccessful) return null
+            if (response.code == 403) {
+                throw IllegalStateException("Google Drive API access denied (HTTP 403). Enable Google Drive API in Google Cloud Console.")
+            }
+            if (!response.isSuccessful) {
+                throw IllegalStateException("Google Drive download failed (HTTP ${response.code}).")
+            }
             return response.body?.string()
         }
     }

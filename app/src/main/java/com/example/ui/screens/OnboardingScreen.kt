@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Login
@@ -65,6 +66,7 @@ fun OnboardingScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     isGoogleDriveSyncing: Boolean = false,
     googleDriveStatusMessage: String = "",
+    isDriveError: Boolean = false,
     isUpdateReLogin: Boolean = false,
     savedAccountEmail: String = "",
     onLoginWithGoogle: () -> Unit = {},
@@ -227,12 +229,43 @@ fun OnboardingScreen(
                     }
 
                     if (googleDriveStatusMessage.isNotBlank()) {
-                        Text(
-                            text = googleDriveStatusMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center,
-                        )
+                        val containerColor = if (isDriveError) {
+                            MaterialTheme.colorScheme.errorContainer
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        }
+                        val contentColor = if (isDriveError) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        }
+                        Surface(
+                            color = containerColor,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("login_status_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (isDriveError) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = contentColor,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Text(
+                                    text = googleDriveStatusMessage,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = contentColor,
+                                )
+                            }
+                        }
                     }
                 }
             }

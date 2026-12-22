@@ -219,6 +219,18 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
         _driveSyncState.value = _driveSyncState.value.copy(needsReauth = false)
     }
 
+    fun clearDriveStatus() {
+        _driveSyncState.value = _driveSyncState.value.copy(statusMessage = "", lastError = null)
+    }
+
+    fun setDriveError(message: String) {
+        _driveSyncState.value = DriveSyncUiState(
+            isSyncing = false,
+            lastError = message,
+        )
+        showMessage(message)
+    }
+
     fun setAccessTokenSilently(token: String) {
         currentAccessToken = token
         _driveSyncState.value = _driveSyncState.value.copy(needsReauth = false, lastError = null)

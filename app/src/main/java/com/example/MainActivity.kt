@@ -83,6 +83,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.AdvocateDeskTheme
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
 
 private enum class MainTab { HOME, CASES, DIARY, CLIENTS, SETTINGS }
@@ -124,17 +126,20 @@ class MainActivity : ComponentActivity() {
                         if (!token.isNullOrBlank()) {
                             handleDriveToken(viewModel, token, action ?: DriveAuthAction.LOGIN)
                         } else {
-                            viewModel.showMessage("Google Drive authorization returned no token.")
+                            viewModel.setDriveError("Google sign-in returned no access token. Please try again.")
                         }
                     }.onFailure { err ->
-                        viewModel.showMessage("Google Drive sign-in failed: ${err.message}")
+                        viewModel.setDriveError(formatGoogleAuthError(err))
                     }
                 } else if (action != DriveAuthAction.SILENT_REFRESH) {
-                    viewModel.showMessage("Google Drive sign-in cancelled.")
+                    viewModel.setDriveError("Google sign-in was cancelled. Make sure a Google account is signed in on this device and try again.")
                 }
             }
 
             fun requestGoogleDriveAuth(action: DriveAuthAction) {
+                if (action != DriveAuthAction.SILENT_REFRESH) {
+                    viewModel.clearDriveStatus()
+                }
                 val request = AuthorizationRequest.builder()
                     .setRequestedScopes(
                         listOf(
@@ -157,24 +162,30 @@ class MainActivity : ComponentActivity() {
                             pendingDriveAction = action
                             val pendingIntent = authResult.pendingIntent
                             if (pendingIntent != null) {
-                                driveAuthLauncher.launch(
-                                    IntentSenderRequest.Builder(pendingIntent.intentSender).build()
-                                )
+                                runCatching {
+                                    driveAuthLauncher.launch(
+                                        IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                                    )
+                                }.onFailure { err ->
+                                    pendingDriveAction = null
+                                    viewModel.setDriveError(formatGoogleAuthError(err))
+                                }
                             } else {
-                                viewModel.showMessage("Could not start Google sign-in prompt.")
+                                pendingDriveAction = null
+                                viewModel.setDriveError("Could not start Google sign-in prompt.")
                             }
                         } else {
                             val token = authResult.accessToken
                             if (!token.isNullOrBlank()) {
                                 handleDriveToken(viewModel, token, action)
                             } else if (action != DriveAuthAction.SILENT_REFRESH) {
-                                viewModel.showMessage("No Google Drive access token received.")
+                                viewModel.setDriveError("No Google Drive access token received. Please try again.")
                             }
                         }
                     }
                     .addOnFailureListener { err ->
                         if (action != DriveAuthAction.SILENT_REFRESH) {
-                            viewModel.showMessage("Google Drive auth unavailable: ${err.message}")
+                            viewModel.setDriveError(formatGoogleAuthError(err))
                         }
                     }
             }
@@ -211,6 +222,7 @@ class MainActivity : ComponentActivity() {
                                 onLanguageChange = viewModel::setLanguage,
                                 isGoogleDriveSyncing = driveSyncState.isSyncing,
                                 googleDriveStatusMessage = driveSyncState.lastError ?: driveSyncState.statusMessage,
+                                isDriveError = driveSyncState.lastError != null,
                                 isUpdateReLogin = isUpdateReLogin,
                                 savedAccountEmail = state.settings.googleAccountEmail,
                                 onLoginWithGoogle = {
@@ -259,6 +271,34 @@ class MainActivity : ComponentActivity() {
             DriveAuthAction.LOGIN -> viewModel.onGoogleDriveLogin(accessToken = token)
             DriveAuthAction.SYNC_NOW -> viewModel.syncNowToGoogleDrive(tokenOverride = token)
             DriveAuthAction.SILENT_REFRESH -> viewModel.setAccessTokenSilently(token)
+        }
+    }
+
+    private fun formatGoogleAuthError(err: Throwable): String {
+        val code = (err as? ApiException)?.statusCode
+        return when (code) {
+            CommonStatusCodes.DEVELOPER_ERROR ->
+                "Google Sign-In configuration incomplete (error 10). The Android app SHA-1 certificate must be registered in Google Cloud / Firebase."
+            CommonStatusCodes.NETWORK_ERROR ->
+                "Network error during Google Sign-In. Please check your internet connection."
+            CommonStatusCodes.SIGN_IN_REQUIRED ->
+                "No Google account signed in on this device. Please add a Google account in device Settings."
+            CommonStatusCodes.CANCELED ->
+                "Google Sign-In was cancelled. Please try again."
+            CommonStatusCodes.TIMEOUT ->
+                "Google Sign-In timed out. Please try again."
+            12500 ->
+                "Google Sign-In failed (code 12500). Ensure Google Play services is updated and the app SHA-1 is registered."
+            12501 ->
+                "Google Sign-In was cancelled."
+            16 ->
+                "Google Sign-In could not find a valid account or configuration (code 16)."
+            else ->
+                if (code != null) {
+                    "Google Sign-In failed (code $code): ${err.message.orEmpty()}"
+                } else {
+                    "Google Sign-In failed: ${err.message ?: "Unknown error"}"
+                }
         }
     }
 

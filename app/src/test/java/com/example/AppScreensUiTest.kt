@@ -57,6 +57,26 @@ class AppScreensUiTest {
     }
 
     @Test
+    fun `login screen displays visible error banner when sign-in fails`() {
+        val msg = "Google Sign-In configuration incomplete (error 10)."
+        composeRule.setContent {
+            AdvocateDeskTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
+                CompositionLocalProvider(LocalAppStrings provides stringsFor(AppLanguage.ENGLISH)) {
+                    OnboardingScreen(
+                        currentLanguage = AppLanguage.ENGLISH,
+                        onLanguageChange = {},
+                        googleDriveStatusMessage = msg,
+                        isDriveError = true,
+                        onLoginWithGoogle = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithTag("login_status_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(msg).assertIsDisplayed()
+    }
+
+    @Test
     fun `settings screen shows Sync Now, Log Out, Whats New and no Restore or Clear All`() {
         composeRule.setContent {
             AdvocateDeskTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
