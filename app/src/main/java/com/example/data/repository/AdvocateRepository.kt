@@ -796,10 +796,11 @@ class AdvocateRepository(
                 val o = arr.getJSONObject(i)
                 val docId = o.getString("id")
                 val caseId = o.getString("caseId")
-                val safeFileName = o.optString("fileName", "$docId.pdf")
+                val safeDocId = docId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "doc" }
+                val safeFileName = o.optString("fileName", "$safeDocId.pdf")
                     .replace(Regex("[^a-zA-Z0-9._-]"), "_")
                 val targetDir = com.example.documents.PdfScannerHelper.chamberDocsDir(context, chamberId, caseId)
-                val localFile = java.io.File(targetDir, "${docId}_$safeFileName")
+                val localFile = java.io.File(targetDir, "${safeDocId}_$safeFileName")
                 db.documentDao().upsertDocument(
                     DocumentEntity(
                         id = docId,

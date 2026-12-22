@@ -91,7 +91,7 @@ fun HomeDashboardScreen(
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
-    val todayDate = remember { AppDate.today() }
+    val todayDate = remember(state.todayIso) { AppDate.parseIso(state.todayIso) ?: AppDate.today() }
     val today = remember(todayDate) { todayDate.toIsoString() }
     var showAddTaskDialog by remember { mutableStateOf(false) }
     val todayHearings = state.hearings.filter { it.hearingDate == today }
@@ -385,8 +385,8 @@ fun HomeDashboardScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (taskTitle.isNotBlank() && isDateValid) {
-                            onAddTask(taskTitle.trim(), parsedDate!!.toIsoString())
+                        if (taskTitle.isNotBlank() && parsedDate != null && parsedDate >= todayDate) {
+                            onAddTask(taskTitle.trim(), parsedDate.toIsoString())
                             showAddTaskDialog = false
                         }
                     },

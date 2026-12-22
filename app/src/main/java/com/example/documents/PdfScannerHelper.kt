@@ -32,7 +32,9 @@ object PdfScannerHelper {
         "Affidavits",
     )
     fun chamberDocsDir(context: Context, chamberId: String, caseId: String): File {
-        val dir = File(context.filesDir, "chambers/$chamberId/docs/$caseId")
+        val safeChamber = chamberId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "default" }
+        val safeCase = caseId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "general" }
+        val dir = File(context.filesDir, "chambers/$safeChamber/docs/$safeCase")
         if (!dir.exists()) dir.mkdirs()
         return dir
     }

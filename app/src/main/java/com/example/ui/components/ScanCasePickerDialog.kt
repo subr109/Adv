@@ -154,7 +154,8 @@ fun ScanCasePickerDialog(
                         }
                     }
                 }
-                if (selectedCaseId != null) {
+                val activeSelectedId = selectedCaseId
+                if (activeSelectedId != null) {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = "Upload Method",
@@ -163,7 +164,7 @@ fun ScanCasePickerDialog(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Button(
-                        onClick = { onSelectCaseAndSource(selectedCaseId!!, ScanUploadSource.CAMERA) },
+                        onClick = { onSelectCaseAndSource(activeSelectedId, ScanUploadSource.CAMERA) },
                         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("scan_source_camera_btn"),
                     ) {
                         Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -175,7 +176,7 @@ fun ScanCasePickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OutlinedButton(
-                            onClick = { onSelectCaseAndSource(selectedCaseId!!, ScanUploadSource.IMAGES) },
+                            onClick = { onSelectCaseAndSource(activeSelectedId, ScanUploadSource.IMAGES) },
                             modifier = Modifier.weight(1f).height(48.dp).testTag("scan_source_images_btn"),
                         ) {
                             Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -183,7 +184,7 @@ fun ScanCasePickerDialog(
                             Text("Photos", maxLines = 1)
                         }
                         OutlinedButton(
-                            onClick = { onSelectCaseAndSource(selectedCaseId!!, ScanUploadSource.PDF_FILES) },
+                            onClick = { onSelectCaseAndSource(activeSelectedId, ScanUploadSource.PDF_FILES) },
                             modifier = Modifier.weight(1f).height(48.dp).testTag("scan_source_pdf_btn"),
                         ) {
                             Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(16.dp))

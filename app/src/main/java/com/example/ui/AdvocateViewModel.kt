@@ -78,6 +78,7 @@ data class ChamberDashboardData(
     val tasks: List<TaskEntity> = emptyList(),
     val reminders: List<ReminderEntity> = emptyList(),
     val auditLogs: List<AuditLogEntity> = emptyList(),
+    val todayIso: String = AppDate.today().toIsoString(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -94,6 +95,8 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
 
     private val _driveSyncState = MutableStateFlow(DriveSyncUiState())
     val driveSyncState: StateFlow<DriveSyncUiState> = _driveSyncState.asStateFlow()
+
+    private val _todayIso = MutableStateFlow(AppDate.today().toIsoString())
 
     // Kept strictly in memory — never logged or written to disk.
     @Volatile
@@ -129,8 +132,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
             ) { notes, docs, tasks, reminders, logs ->
                 Tuple5(notes, docs, tasks, reminders, logs)
             }
-            combine(coreFlow, secondaryFlow) { core, extra ->
-                val todayIso = AppDate.today().toIsoString()
+            combine(coreFlow, secondaryFlow, _todayIso) { core, extra, todayIso ->
                 val activeTasks = extra.c.filter { it.dueDate.isBlank() || it.dueDate >= todayIso }
                 core.copy(
                     notes = extra.a,
@@ -138,6 +140,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                     tasks = activeTasks,
                     reminders = extra.d,
                     auditLogs = extra.e,
+                    todayIso = todayIso,
                 )
             }
         }
@@ -162,11 +165,13 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun purgeExpiredTasks() {
+        val currentToday = AppDate.today().toIsoString()
+        _todayIso.value = currentToday
         val cid = uiState.value.settings.activeChamberId
         if (cid.isBlank()) return
         viewModelScope.launch {
             val removed = withContext(Dispatchers.IO) {
-                repo.purgeExpiredTasks(cid)
+                repo.purgeExpiredTasks(cid, currentToday)
             }
             if (removed > 0) {
                 scheduleAutoDriveSync()

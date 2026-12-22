@@ -115,10 +115,11 @@ class MainActivity : ComponentActivity() {
             ) { result ->
                 val action = pendingDriveAction
                 pendingDriveAction = null
-                if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                val intentData = result.data
+                if (result.resultCode == Activity.RESULT_OK && intentData != null) {
                     runCatching {
                         val authResult = Identity.getAuthorizationClient(this)
-                            .getAuthorizationResultFromIntent(result.data!!)
+                            .getAuthorizationResultFromIntent(intentData)
                         val token = authResult.accessToken
                         if (!token.isNullOrBlank()) {
                             handleDriveToken(viewModel, token, action ?: DriveAuthAction.LOGIN)
