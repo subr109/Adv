@@ -185,9 +185,9 @@ fun OnboardingScreen(
                     )
                     Text(
                         text = if (savedAccountEmail.isNotBlank()) {
-                            "Log in with $savedAccountEmail to access your chamber cases, diary, notes, and PDFs."
+                            "Sign in with $savedAccountEmail or pick any Google email to access your chamber cases, diary, notes, and PDFs."
                         } else {
-                            "Log in with your Google account to access your private AdvocateDesk chamber synced automatically on Google Drive."
+                            "Sign up or log in with any Google email. Google will ask for your permission to store your private chamber data on your Google Drive."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -212,7 +212,10 @@ fun OnboardingScreen(
                                 color = MaterialTheme.colorScheme.onPrimary,
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text("Logging in...")
+                            Text(
+                                text = googleDriveStatusMessage.ifBlank { "Connecting to Google..." },
+                                maxLines = 1,
+                            )
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.Login,
@@ -221,7 +224,7 @@ fun OnboardingScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Login with Google",
+                                text = "Sign up with Google",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )

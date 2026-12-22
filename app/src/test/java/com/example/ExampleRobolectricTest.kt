@@ -91,7 +91,7 @@ class ExampleRobolectricTest {
     fun `fresh launch shows clean Login with Google screen with no restore button or OTP form`() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("login_with_google_btn").assertIsDisplayed()
-        composeRule.onNodeWithText("Login with Google").assertIsDisplayed()
+        composeRule.onNodeWithText("Sign up with Google").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("onboarding_google_drive_restore_btn").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithTag("onboarding_otp_input").fetchSemanticsNodes().isEmpty())
         assertTrue(composeRule.onAllNodesWithTag("send_otp_button").fetchSemanticsNodes().isEmpty())

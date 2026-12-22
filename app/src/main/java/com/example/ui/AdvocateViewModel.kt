@@ -223,6 +223,13 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
         _driveSyncState.value = _driveSyncState.value.copy(statusMessage = "", lastError = null)
     }
 
+    fun setDriveStatusMessage(message: String) {
+        _driveSyncState.value = DriveSyncUiState(
+            isSyncing = true,
+            statusMessage = message,
+        )
+    }
+
     fun setDriveError(message: String) {
         _driveSyncState.value = DriveSyncUiState(
             isSyncing = false,
@@ -259,31 +266,40 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
      * - Creates a fresh workspace if the Google account has no data yet.
      * - Triggers the "What's New" dialog when logging in after an app update.
      */
-    fun onGoogleDriveLogin(accessToken: String) {
+    fun onGoogleDriveLogin(
+        accessToken: String,
+        fallbackEmail: String = "",
+        fallbackName: String = "",
+    ) {
         currentAccessToken = accessToken
         viewModelScope.launch {
             val prevSettings = uiState.value.settings
             val currentVer = AppUpdateInfo.currentVersionCode
-            val isUpdateLogin = prevSettings.isUpdateReLogin(currentVer)
+            val isDifferentAccount = fallbackEmail.isNotBlank() &&
+                prevSettings.googleAccountEmail.isNotBlank() &&
+                !prevSettings.googleAccountEmail.equals(fallbackEmail, ignoreCase = true)
+            val isUpdateLogin = !isDifferentAccount && prevSettings.isUpdateReLogin(currentVer)
             _driveSyncState.value = DriveSyncUiState(
                 isSyncing = true,
                 statusMessage = if (isUpdateLogin) "Updating & syncing your cases..." else "Signing in & loading your chamber...",
             )
             runCatching {
                 val userInfo = withContext(Dispatchers.IO) {
-                    GoogleDriveSyncClient.fetchUserInfo(accessToken)
+                    runCatching { GoogleDriveSyncClient.fetchUserInfo(accessToken) }.getOrNull()
                 }
-                val email = userInfo?.email?.ifBlank { prevSettings.googleAccountEmail }.orEmpty()
-                val name = userInfo?.name?.ifBlank { prevSettings.googleAccountName }.orEmpty()
+                val email = fallbackEmail.ifBlank { userInfo?.email.orEmpty() }
+                    .ifBlank { if (!isDifferentAccount) prevSettings.googleAccountEmail else "" }
+                val name = fallbackName.ifBlank { userInfo?.name.orEmpty() }
+                    .ifBlank { if (!isDifferentAccount) prevSettings.googleAccountName else "" }
 
                 val remoteMeta = withContext(Dispatchers.IO) {
                     GoogleDriveSyncClient.findAppDataFile(accessToken, GoogleDriveSyncClient.SYNC_FILE_NAME)
                 }
 
-                // Determine active chamber/user IDs and merge remote cloud data if present
-                var chamberId = prevSettings.activeChamberId
-                var userId = prevSettings.activeUserId
-                var userName = uiState.value.currentUser?.fullName?.ifBlank { name }.orEmpty()
+                // Isolate local chamber if a different Google email signs in
+                var chamberId = if (isDifferentAccount) "" else prevSettings.activeChamberId
+                var userId = if (isDifferentAccount) "" else prevSettings.activeUserId
+                var userName = if (isDifferentAccount) name else uiState.value.currentUser?.fullName?.ifBlank { name }.orEmpty()
                 var mergedRemoteCount = 0
 
                 if (remoteMeta != null) {

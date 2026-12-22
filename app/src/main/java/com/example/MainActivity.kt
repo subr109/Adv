@@ -1,13 +1,16 @@
 package com.example
 
+import android.accounts.Account
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -81,11 +84,22 @@ import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.AdvocateDeskTheme
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 private enum class MainTab { HOME, CASES, DIARY, CLIENTS, SETTINGS }
 
@@ -110,12 +124,17 @@ class MainActivity : ComponentActivity() {
             val strings = remember(state.settings.language) { stringsFor(state.settings.language) }
             val lifecycleOwner = LocalLifecycleOwner.current
 
+            val coroutineScope = rememberCoroutineScope()
             var pendingDriveAction by remember { mutableStateOf<DriveAuthAction?>(null) }
+            var pendingAccountEmail by remember { mutableStateOf("") }
+            var pendingAccountName by remember { mutableStateOf("") }
 
             val driveAuthLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.StartIntentSenderForResult()
             ) { result ->
-                val action = pendingDriveAction
+                val action = pendingDriveAction ?: DriveAuthAction.LOGIN
+                val email = pendingAccountEmail
+                val name = pendingAccountName
                 pendingDriveAction = null
                 val intentData = result.data
                 if (result.resultCode == Activity.RESULT_OK && intentData != null) {
@@ -124,32 +143,53 @@ class MainActivity : ComponentActivity() {
                             .getAuthorizationResultFromIntent(intentData)
                         val token = authResult.accessToken
                         if (!token.isNullOrBlank()) {
-                            handleDriveToken(viewModel, token, action ?: DriveAuthAction.LOGIN)
+                            handleDriveToken(viewModel, token, action, email, name)
                         } else {
-                            viewModel.setDriveError("Google sign-in returned no access token. Please try again.")
+                            viewModel.setDriveError("Google Drive permission returned no access token. Please try again.")
                         }
                     }.onFailure { err ->
+                        Log.w("Auth", "getAuthorizationResultFromIntent failed", err)
                         viewModel.setDriveError(formatGoogleAuthError(err))
                     }
                 } else if (action != DriveAuthAction.SILENT_REFRESH) {
-                    viewModel.setDriveError("Google sign-in was cancelled. Make sure a Google account is signed in on this device and try again.")
+                    // Inspect intentData even when resultCode != RESULT_OK to surface real Play Services error codes
+                    val extractedError = intentData?.let { data ->
+                        runCatching {
+                            Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data)
+                            null
+                        }.exceptionOrNull()
+                    }
+                    if (extractedError != null) {
+                        Log.w("Auth", "Authorization non-OK with error", extractedError)
+                        viewModel.setDriveError(formatGoogleAuthError(extractedError))
+                    } else {
+                        viewModel.setDriveError(
+                            if (email.isNotBlank()) {
+                                "Google Drive permission was not granted for $email. Please tap again and tap Allow."
+                            } else {
+                                "Google sign-in was cancelled. Make sure a Google account is signed in on this device and try again."
+                            }
+                        )
+                    }
                 }
             }
 
-            fun requestGoogleDriveAuth(action: DriveAuthAction) {
+            fun requestGoogleDriveAuth(
+                action: DriveAuthAction,
+                accountEmail: String = state.settings.googleAccountEmail,
+                accountName: String = state.settings.googleAccountName,
+            ) {
                 if (action != DriveAuthAction.SILENT_REFRESH) {
-                    viewModel.clearDriveStatus()
+                    viewModel.setDriveStatusMessage("Requesting Drive permission...")
                 }
-                val request = AuthorizationRequest.builder()
+                val builder = AuthorizationRequest.builder()
                     .setRequestedScopes(
-                        listOf(
-                            Scope(GoogleDriveSyncClient.SCOPE_DRIVE_APPDATA),
-                            Scope("openid"),
-                            Scope("email"),
-                            Scope("profile"),
-                        )
+                        listOf(Scope(GoogleDriveSyncClient.SCOPE_DRIVE_APPDATA))
                     )
-                    .build()
+                if (accountEmail.isNotBlank()) {
+                    builder.setAccount(Account(accountEmail, "com.google"))
+                }
+                val request = builder.build()
 
                 Identity.getAuthorizationClient(this)
                     .authorize(request)
@@ -160,6 +200,8 @@ class MainActivity : ComponentActivity() {
                                 return@addOnSuccessListener
                             }
                             pendingDriveAction = action
+                            pendingAccountEmail = accountEmail
+                            pendingAccountName = accountName
                             val pendingIntent = authResult.pendingIntent
                             if (pendingIntent != null) {
                                 runCatching {
@@ -168,26 +210,89 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }.onFailure { err ->
                                     pendingDriveAction = null
+                                    Log.w("Auth", "IntentSender launch failed", err)
                                     viewModel.setDriveError(formatGoogleAuthError(err))
                                 }
                             } else {
                                 pendingDriveAction = null
-                                viewModel.setDriveError("Could not start Google sign-in prompt.")
+                                viewModel.setDriveError("Could not start Google Drive permission prompt.")
                             }
                         } else {
                             val token = authResult.accessToken
                             if (!token.isNullOrBlank()) {
-                                handleDriveToken(viewModel, token, action)
+                                handleDriveToken(viewModel, token, action, accountEmail, accountName)
                             } else if (action != DriveAuthAction.SILENT_REFRESH) {
                                 viewModel.setDriveError("No Google Drive access token received. Please try again.")
                             }
                         }
                     }
                     .addOnFailureListener { err ->
+                        Log.w("Auth", "AuthorizationClient.authorize failed", err)
                         if (action != DriveAuthAction.SILENT_REFRESH) {
                             viewModel.setDriveError(formatGoogleAuthError(err))
                         }
                     }
+            }
+
+            fun startGoogleSignUpFlow() {
+                viewModel.setDriveStatusMessage("Choose your Google account...")
+                coroutineScope.launch {
+                    val activity = this@MainActivity.findActivity() ?: this@MainActivity
+                    val credentialManager = CredentialManager.create(activity)
+                    val serverClientId = runCatching {
+                        getString(R.string.default_web_client_id)
+                    }.getOrDefault("")
+
+                    if (serverClientId.isBlank()) {
+                        viewModel.setDriveError("Google OAuth client ID is missing. Rebuild with app/google-services.json.")
+                        return@launch
+                    }
+
+                    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
+                    val request = GetCredentialRequest.Builder()
+                        .addCredentialOption(signInOption)
+                        .build()
+
+                    try {
+                        val response = credentialManager.getCredential(
+                            context = activity,
+                            request = request,
+                        )
+                        val credential = response.credential
+                        if (credential is CustomCredential &&
+                            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                        ) {
+                            val googleId = GoogleIdTokenCredential.createFrom(credential.data)
+                            val email = googleId.id.trim()
+                            val displayName = googleId.displayName.orEmpty().trim()
+                            if (email.isBlank()) {
+                                viewModel.setDriveError("Selected Google account did not provide an email.")
+                            } else {
+                                requestGoogleDriveAuth(
+                                    action = DriveAuthAction.LOGIN,
+                                    accountEmail = email,
+                                    accountName = displayName,
+                                )
+                            }
+                        } else {
+                            viewModel.setDriveError("Unsupported credential type returned. Please choose a Google account.")
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: GetCredentialCancellationException) {
+                        Log.w("Auth", "Credential picker cancelled", e)
+                        viewModel.setDriveError("Google account selection was cancelled. Tap 'Sign up with Google' to choose an email.")
+                    } catch (e: NoCredentialException) {
+                        Log.w("Auth", "No Google account available", e)
+                        viewModel.setDriveError("No Google account found on this device. Please add a Google account in device Settings.")
+                    } catch (e: GetCredentialException) {
+                        Log.w("Auth", "CredentialManager failed", e)
+                        viewModel.setDriveError("Google sign-in failed: ${e.message ?: e.javaClass.simpleName}")
+                    } catch (e: Exception) {
+                        Log.w("Auth", "Unexpected Google sign-in error", e)
+                        viewModel.setDriveError("Google sign-in failed: ${e.message ?: "Unknown error"}")
+                    }
+                }
             }
 
             DisposableEffect(lifecycleOwner) {
@@ -226,7 +331,7 @@ class MainActivity : ComponentActivity() {
                                 isUpdateReLogin = isUpdateReLogin,
                                 savedAccountEmail = state.settings.googleAccountEmail,
                                 onLoginWithGoogle = {
-                                    requestGoogleDriveAuth(DriveAuthAction.LOGIN)
+                                    startGoogleSignUpFlow()
                                 },
                             )
                         }
@@ -266,12 +371,27 @@ class MainActivity : ComponentActivity() {
         viewModel: AdvocateViewModel,
         token: String,
         action: DriveAuthAction,
+        accountEmail: String = "",
+        accountName: String = "",
     ) {
         when (action) {
-            DriveAuthAction.LOGIN -> viewModel.onGoogleDriveLogin(accessToken = token)
+            DriveAuthAction.LOGIN -> viewModel.onGoogleDriveLogin(
+                accessToken = token,
+                fallbackEmail = accountEmail,
+                fallbackName = accountName,
+            )
             DriveAuthAction.SYNC_NOW -> viewModel.syncNowToGoogleDrive(tokenOverride = token)
             DriveAuthAction.SILENT_REFRESH -> viewModel.setAccessTokenSilently(token)
         }
+    }
+
+    private fun Context?.findActivity(): Activity? {
+        var ctx = this
+        while (ctx is ContextWrapper) {
+            if (ctx is Activity) return ctx
+            ctx = ctx.baseContext
+        }
+        return null
     }
 
     private fun formatGoogleAuthError(err: Throwable): String {

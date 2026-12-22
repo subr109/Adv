@@ -53,6 +53,7 @@ class AppScreensUiTest {
         composeRule.onNodeWithTag("update_relogin_banner").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Welcome Back").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("login_with_google_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Sign up with Google").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("onboarding_google_drive_restore_btn").fetchSemanticsNodes().isEmpty())
     }
 
