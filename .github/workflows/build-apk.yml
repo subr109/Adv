@@ -106,6 +106,10 @@ jobs:
               ;;
           esac
           echo "Verified debug APK: $EXPECTED_APK ($(wc -c < "$EXPECTED_APK") bytes)"
+          APKSIGNER_BIN="$(find "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER_BIN" ] && [ -x "$APKSIGNER_BIN" ]; then
+            "$APKSIGNER_BIN" verify --min-sdk-version 24 --print-certs "$EXPECTED_APK"
+          fi
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
