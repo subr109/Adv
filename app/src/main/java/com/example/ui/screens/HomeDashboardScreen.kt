@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Gavel
@@ -30,11 +31,15 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import android.app.DatePickerDialog
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,15 +86,23 @@ fun HomeDashboardScreen(
     onOpenAddAppointment: () -> Unit,
     onOpenDiary: () -> Unit,
     onToggleTask: (TaskEntity) -> Unit,
-    onAddTask: (String) -> Unit = {},
+    onAddTask: (title: String, dueDate: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
-    val today = remember { AppDate.today().toIsoString() }
+    val context = LocalContext.current
+    val todayDate = remember { AppDate.today() }
+    val today = remember(todayDate) { todayDate.toIsoString() }
     var showAddTaskDialog by remember { mutableStateOf(false) }
     val todayHearings = state.hearings.filter { it.hearingDate == today }
     val upcomingHearings = state.hearings.filter { it.hearingDate > today }.take(5)
-    val pendingTasks = state.tasks.filter { !it.isCompleted }
+    val activeTasks = remember(state.tasks, today) {
+        state.tasks
+            .filter { it.dueDate.isBlank() || it.dueDate >= today }
+            .sortedWith(compareBy<TaskEntity> { it.isCompleted }.thenBy { it.dueDate.ifBlank { "9999-12-31" } })
+    }
+    val pendingTasks = activeTasks.filter { !it.isCompleted }
+    val exactCaseCount = remember(state.cases) { state.cases.distinctBy { it.id }.size }
     val caseMap = state.cases.associateBy { it.id }
 
     LazyColumn(
@@ -153,7 +166,7 @@ fun HomeDashboardScreen(
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             DashboardStatPill("${todayHearings.size}", strings.todayHearings)
-                            DashboardStatPill("${state.cases.size}", strings.myCases)
+                            DashboardStatPill("$exactCaseCount", strings.myCases)
                             DashboardStatPill("${pendingTasks.size}", strings.pendingTasks)
                         }
                     }
@@ -244,7 +257,7 @@ fun HomeDashboardScreen(
             }
         }
 
-        // Pending Tasks
+        // Pending Tasks (date-wise; past-date tasks auto-delete)
         item {
             SectionHeader(
                 title = strings.pendingTasks,
@@ -252,14 +265,14 @@ fun HomeDashboardScreen(
                 onAction = { showAddTaskDialog = true },
             )
         }
-        if (state.tasks.isEmpty()) {
+        if (activeTasks.isEmpty()) {
             item {
                 EmptyStateCard(icon = Icons.Filled.Schedule, message = strings.noDataYet)
             }
         } else {
-            items(state.tasks.take(6), key = { it.id }) { task ->
+            items(activeTasks, key = { it.id }) { task ->
                 ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("task_item_${task.id}"),
                     onClick = { onToggleTask(task) },
                 ) {
                     Row(
@@ -278,9 +291,13 @@ fun HomeDashboardScreen(
                                 textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
                             )
                             Text(
-                                text = "Due: ${task.dueDate}",
+                                text = "Date: ${task.dueDate.ifBlank { today }}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (task.dueDate == today) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                             )
                         }
                     }
@@ -293,34 +310,97 @@ fun HomeDashboardScreen(
 
     if (showAddTaskDialog) {
         var taskTitle by remember { mutableStateOf("") }
+        var taskDate by remember { mutableStateOf(today) }
+        val parsedDate = remember(taskDate) { AppDate.parseIso(taskDate.trim()) }
+        val isDateValid = parsedDate != null && parsedDate >= todayDate
+
         AlertDialog(
             onDismissRequest = { showAddTaskDialog = false },
-            title = { Text("Add Task") },
+            title = { Text("Add Date-Wise Task") },
             text = {
-                OutlinedTextField(
-                    value = taskTitle,
-                    onValueChange = { taskTitle = it },
-                    label = { Text("Task Title") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("quick_task_title_input"),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = taskTitle,
+                        onValueChange = { taskTitle = it },
+                        label = { Text("Task Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("quick_task_title_input"),
+                    )
+                    OutlinedTextField(
+                        value = taskDate,
+                        onValueChange = { taskDate = it },
+                        label = { Text("Task Date (YYYY-MM-DD)") },
+                        singleLine = true,
+                        isError = taskDate.isNotBlank() && !isDateValid,
+                        supportingText = {
+                            Text(
+                                if (taskDate.isNotBlank() && !isDateValid) {
+                                    "Choose today or a future date (YYYY-MM-DD)"
+                                } else {
+                                    "Task auto-deletes after this date passes."
+                                }
+                            )
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = {
+                                    val seed = parsedDate?.takeIf { it >= todayDate } ?: todayDate
+                                    val dialog = DatePickerDialog(
+                                        context,
+                                        { _, year, month, day ->
+                                            AppDate.of(year, month + 1, day)?.let { picked ->
+                                                taskDate = picked.toIsoString()
+                                            }
+                                        },
+                                        seed.year,
+                                        seed.month - 1,
+                                        seed.dayOfMonth,
+                                    )
+                                    dialog.datePicker.minDate = todayDate.toEpochMillisAt(0, 0)
+                                    dialog.show()
+                                },
+                                modifier = Modifier.testTag("quick_task_date_picker_btn"),
+                            ) {
+                                Icon(Icons.Filled.CalendarMonth, contentDescription = "Pick task date")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("quick_task_date_input"),
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val quickDates = listOf(
+                            "Today" to todayDate,
+                            "Tomorrow" to todayDate.plusDays(1),
+                            "+7d" to todayDate.plusDays(7),
+                        )
+                        items(quickDates) { (label, date) ->
+                            FilterChip(
+                                selected = taskDate.trim() == date.toIsoString(),
+                                onClick = { taskDate = date.toIsoString() },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        if (taskTitle.isNotBlank()) {
-                            onAddTask(taskTitle.trim())
+                        if (taskTitle.isNotBlank() && isDateValid) {
+                            onAddTask(taskTitle.trim(), parsedDate!!.toIsoString())
                             showAddTaskDialog = false
                         }
                     },
-                    enabled = taskTitle.isNotBlank(),
-                    modifier = Modifier.testTag("save_quick_task_btn"),
+                    enabled = taskTitle.isNotBlank() && isDateValid,
+                    modifier = Modifier.height(48.dp).testTag("save_quick_task_btn"),
                 ) {
                     Text(strings.save)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAddTaskDialog = false }) { Text(strings.cancel) }
+                TextButton(
+                    onClick = { showAddTaskDialog = false },
+                    modifier = Modifier.height(48.dp),
+                ) { Text(strings.cancel) }
             },
         )
     }

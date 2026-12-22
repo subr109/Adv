@@ -25,11 +25,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
-import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Restore
@@ -38,6 +42,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,12 +71,19 @@ import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
 import com.example.data.local.entity.AuditLogEntity
 import com.example.data.local.entity.NotificationChannelType
+import com.example.core.util.AppUpdateInfo
 import com.example.ui.ChamberDashboardData
+import com.example.ui.DriveSyncUiState
+import com.example.ui.components.WhatsNewDialog
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
     state: ChamberDashboardData,
+    driveSyncState: DriveSyncUiState = DriveSyncUiState(),
     onLanguageChange: (AppLanguage) -> Unit,
     onDarkModeChange: (Boolean) -> Unit,
     onSetPin: (String?) -> Unit,
@@ -80,7 +92,9 @@ fun SettingsScreen(
     onUpdateProfile: (String, String, String, String, String, Uri?) -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: (Uri) -> Unit,
-    onResetAllData: () -> Unit,
+    onLoginGoogleDrive: () -> Unit = {},
+    onSyncGoogleDriveNow: () -> Unit = {},
+    onLogout: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -92,7 +106,7 @@ fun SettingsScreen(
     var showAuditDialog by remember { mutableStateOf(false) }
     var showPolicyDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
-    var showResetConfirmDialog by remember { mutableStateOf(false) }
+    var showWhatsNewDialog by remember { mutableStateOf(false) }
     var notificationStatusNote by remember { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -108,7 +122,7 @@ fun SettingsScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().testTag("settings_list"),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -240,7 +254,126 @@ fun SettingsScreen(
             }
         }
 
-        // Backup & Restore
+        // Google Drive Cloud Server Sync Card
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (settings.isGoogleDriveConnected) Icons.Filled.CloudDone else Icons.Filled.CloudOff,
+                            contentDescription = null,
+                            tint = if (settings.isGoogleDriveConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Google Drive Cloud Server",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    if (settings.isGoogleDriveConnected) {
+                        Text(
+                            text = "Connected: ${settings.googleAccountEmail}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        val syncTimeText = remember(settings.lastDriveSyncMillis) {
+                            if (settings.lastDriveSyncMillis > 0L) {
+                                val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                                "Last synced: ${fmt.format(Date(settings.lastDriveSyncMillis))}"
+                            } else {
+                                "Ready to sync automatically"
+                            }
+                        }
+                        Text(
+                            text = syncTimeText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (driveSyncState.statusMessage.isNotBlank()) {
+                            Text(
+                                text = driveSyncState.statusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        driveSyncState.lastError?.let { err ->
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = onSyncGoogleDriveNow,
+                                enabled = !driveSyncState.isSyncing,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("drive_sync_now_btn"),
+                            ) {
+                                if (driveSyncState.isSyncing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                } else {
+                                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text("Sync Now")
+                            }
+                            OutlinedButton(
+                                onClick = onLogout,
+                                enabled = !driveSyncState.isSyncing,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("logout_btn"),
+                            ) {
+                                Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Log Out")
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Log in with your Google account to keep all cases, clients, hearings, notes, tasks, and PDFs automatically synced on Google Drive.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        driveSyncState.lastError?.let { err ->
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        Button(
+                            onClick = onLoginGoogleDrive,
+                            enabled = !driveSyncState.isSyncing,
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("drive_connect_btn"),
+                        ) {
+                            if (driveSyncState.isSyncing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Logging in...")
+                            } else {
+                                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Login with Google")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Local JSON Backup & Restore
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -275,22 +408,15 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(strings.privacyPolicyLabel)
                     }
+                    TextButton(onClick = { showWhatsNewDialog = true }, modifier = Modifier.fillMaxWidth().testTag("whats_new_btn")) {
+                        Icon(Icons.Filled.NewReleases, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("What's New (v${AppUpdateInfo.currentVersionName})")
+                    }
                     TextButton(onClick = { showTermsDialog = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.Policy, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
                         Text(strings.termsLabel)
-                    }
-                    TextButton(
-                        onClick = { showResetConfirmDialog = true },
-                        modifier = Modifier.fillMaxWidth().testTag("reset_all_data_btn"),
-                    ) {
-                        Icon(
-                            Icons.Filled.DeleteForever,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Clear All Data & Start Fresh", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -325,23 +451,8 @@ fun SettingsScreen(
         AuditLogDialog(logs = state.auditLogs, onDismiss = { showAuditDialog = false })
     }
 
-    if (showResetConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetConfirmDialog = false },
-            title = { Text("Clear All Chamber Data?") },
-            text = { Text("This deletes all local cases, clients, hearings, notes, and settings so AdvocateDesk starts completely fresh.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showResetConfirmDialog = false
-                        onResetAllData()
-                    }
-                ) { Text("Clear & Start Fresh") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetConfirmDialog = false }) { Text(strings.cancel) }
-            },
-        )
+    if (showWhatsNewDialog) {
+        WhatsNewDialog(onDismiss = { showWhatsNewDialog = false })
     }
 
     if (showPolicyDialog) {

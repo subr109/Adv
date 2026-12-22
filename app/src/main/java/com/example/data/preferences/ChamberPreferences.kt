@@ -5,6 +5,8 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.i18n.AppLanguage
@@ -28,8 +30,23 @@ data class AppSettingsState(
     val thirdPartyApiEnabled: Boolean = false,
     val thirdPartyApiBaseUrl: String = "",
     val thirdPartyApiKey: String = "",
+    val googleAccountEmail: String = "",
+    val googleAccountName: String = "",
+    val driveSyncEnabled: Boolean = false,
+    val driveSyncFileId: String = "",
+    val lastDriveSyncMillis: Long = 0L,
+    val lastLoggedInVersionCode: Int = 0,
+    val pendingWhatsNewVersionCode: Int = 0,
+    val isLoggedOut: Boolean = false,
 ) {
     val isAppLockEnabled: Boolean get() = pinHash.isNotEmpty()
+    val isGoogleDriveConnected: Boolean get() = driveSyncEnabled && googleAccountEmail.isNotBlank()
+
+    fun requiresLogin(currentVersionCode: Int): Boolean =
+        !onboardingCompleted || isLoggedOut || lastLoggedInVersionCode != currentVersionCode
+
+    fun isUpdateReLogin(currentVersionCode: Int): Boolean =
+        onboardingCompleted && !isLoggedOut && lastLoggedInVersionCode != currentVersionCode
 }
 
 class ChamberPreferences(private val context: Context) {
@@ -46,6 +63,14 @@ class ChamberPreferences(private val context: Context) {
         val THIRD_PARTY_API_ENABLED = booleanPreferencesKey("third_party_api_enabled")
         val THIRD_PARTY_API_BASE_URL = stringPreferencesKey("third_party_api_base_url")
         val THIRD_PARTY_API_KEY = stringPreferencesKey("third_party_api_key")
+        val GOOGLE_ACCOUNT_EMAIL = stringPreferencesKey("google_account_email")
+        val GOOGLE_ACCOUNT_NAME = stringPreferencesKey("google_account_name")
+        val DRIVE_SYNC_ENABLED = booleanPreferencesKey("drive_sync_enabled")
+        val DRIVE_SYNC_FILE_ID = stringPreferencesKey("drive_sync_file_id")
+        val LAST_DRIVE_SYNC_MILLIS = longPreferencesKey("last_drive_sync_millis")
+        val LAST_LOGGED_IN_VERSION_CODE = intPreferencesKey("last_logged_in_version_code")
+        val PENDING_WHATS_NEW_VERSION_CODE = intPreferencesKey("pending_whats_new_version_code")
+        val IS_LOGGED_OUT = booleanPreferencesKey("is_logged_out")
     }
 
     val settingsFlow: Flow<AppSettingsState> = context.dataStore.data.map { prefs ->
@@ -64,18 +89,106 @@ class ChamberPreferences(private val context: Context) {
             thirdPartyApiEnabled = prefs[Keys.THIRD_PARTY_API_ENABLED] ?: false,
             thirdPartyApiBaseUrl = prefs[Keys.THIRD_PARTY_API_BASE_URL] ?: "",
             thirdPartyApiKey = prefs[Keys.THIRD_PARTY_API_KEY] ?: "",
+            googleAccountEmail = prefs[Keys.GOOGLE_ACCOUNT_EMAIL] ?: "",
+            googleAccountName = prefs[Keys.GOOGLE_ACCOUNT_NAME] ?: "",
+            driveSyncEnabled = prefs[Keys.DRIVE_SYNC_ENABLED] ?: false,
+            driveSyncFileId = prefs[Keys.DRIVE_SYNC_FILE_ID] ?: "",
+            lastDriveSyncMillis = prefs[Keys.LAST_DRIVE_SYNC_MILLIS] ?: 0L,
+            lastLoggedInVersionCode = prefs[Keys.LAST_LOGGED_IN_VERSION_CODE] ?: 0,
+            pendingWhatsNewVersionCode = prefs[Keys.PENDING_WHATS_NEW_VERSION_CODE] ?: 0,
+            isLoggedOut = prefs[Keys.IS_LOGGED_OUT] ?: false,
         )
     }
 
-    suspend fun completeOnboarding(chamberId: String, userId: String, dpdpAccepted: Boolean, pin: String?) {
+    suspend fun completeOnboarding(
+        chamberId: String,
+        userId: String,
+        dpdpAccepted: Boolean,
+        pin: String?,
+        currentVersionCode: Int = 0,
+    ) {
         context.dataStore.edit { prefs ->
             prefs[Keys.ACTIVE_CHAMBER_ID] = chamberId
             prefs[Keys.ACTIVE_USER_ID] = userId
             prefs[Keys.ONBOARDING_COMPLETED] = true
             prefs[Keys.DPDP_CONSENT] = dpdpAccepted
+            prefs[Keys.IS_LOGGED_OUT] = false
+            if (currentVersionCode > 0) {
+                prefs[Keys.LAST_LOGGED_IN_VERSION_CODE] = currentVersionCode
+            }
             if (!pin.isNullOrBlank() && pin.length == 4) {
                 prefs[Keys.PIN_HASH] = hashPin(pin)
             }
+        }
+    }
+
+    suspend fun restoreCloudSession(
+        chamberId: String,
+        userId: String,
+        accountEmail: String,
+        accountName: String,
+        driveFileId: String,
+        syncedAtMillis: Long,
+        currentVersionCode: Int,
+        showWhatsNew: Boolean,
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_CHAMBER_ID] = chamberId
+            prefs[Keys.ACTIVE_USER_ID] = userId
+            prefs[Keys.ONBOARDING_COMPLETED] = true
+            prefs[Keys.DPDP_CONSENT] = true
+            prefs[Keys.GOOGLE_ACCOUNT_EMAIL] = accountEmail.trim()
+            prefs[Keys.GOOGLE_ACCOUNT_NAME] = accountName.trim()
+            prefs[Keys.DRIVE_SYNC_ENABLED] = true
+            if (driveFileId.isNotBlank()) prefs[Keys.DRIVE_SYNC_FILE_ID] = driveFileId.trim()
+            prefs[Keys.LAST_DRIVE_SYNC_MILLIS] = syncedAtMillis
+            prefs[Keys.LAST_LOGGED_IN_VERSION_CODE] = currentVersionCode
+            prefs[Keys.IS_LOGGED_OUT] = false
+            prefs[Keys.PENDING_WHATS_NEW_VERSION_CODE] = if (showWhatsNew) currentVersionCode else 0
+        }
+    }
+
+    suspend fun dismissWhatsNew() {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PENDING_WHATS_NEW_VERSION_CODE] = 0
+        }
+    }
+
+    suspend fun logoutKeepingData() {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.IS_LOGGED_OUT] = true
+        }
+    }
+
+    suspend fun setGoogleDriveSession(
+        accountEmail: String,
+        accountName: String,
+        driveFileId: String,
+        syncedAtMillis: Long,
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.GOOGLE_ACCOUNT_EMAIL] = accountEmail.trim()
+            prefs[Keys.GOOGLE_ACCOUNT_NAME] = accountName.trim()
+            prefs[Keys.DRIVE_SYNC_ENABLED] = true
+            if (driveFileId.isNotBlank()) prefs[Keys.DRIVE_SYNC_FILE_ID] = driveFileId.trim()
+            if (syncedAtMillis > 0L) prefs[Keys.LAST_DRIVE_SYNC_MILLIS] = syncedAtMillis
+        }
+    }
+
+    suspend fun updateDriveSyncStatus(driveFileId: String, syncedAtMillis: Long) {
+        context.dataStore.edit { prefs ->
+            if (driveFileId.isNotBlank()) prefs[Keys.DRIVE_SYNC_FILE_ID] = driveFileId.trim()
+            prefs[Keys.LAST_DRIVE_SYNC_MILLIS] = syncedAtMillis
+        }
+    }
+
+    suspend fun clearGoogleDriveSession() {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DRIVE_SYNC_ENABLED] = false
+            prefs[Keys.GOOGLE_ACCOUNT_EMAIL] = ""
+            prefs[Keys.GOOGLE_ACCOUNT_NAME] = ""
+            prefs[Keys.DRIVE_SYNC_FILE_ID] = ""
+            prefs[Keys.LAST_DRIVE_SYNC_MILLIS] = 0L
         }
     }
 

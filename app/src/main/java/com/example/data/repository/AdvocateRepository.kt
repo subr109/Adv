@@ -447,20 +447,55 @@ class AdvocateRepository(
         db.taskAndReminderDao().upsertTask(task)
     }
 
+    suspend fun purgeExpiredTasks(chamberId: String, todayIso: String = AppDate.today().toIsoString()): Int {
+        if (chamberId.isBlank()) return 0
+        return db.taskAndReminderDao().deleteExpiredTasks(chamberId, todayIso)
+    }
+
+    suspend fun getDocumentsSnapshot(chamberId: String): List<DocumentEntity> {
+        if (chamberId.isBlank()) return emptyList()
+        return db.documentDao().getDocumentsSnapshot(chamberId)
+    }
+
     suspend fun exportChamberBackupJson(chamberId: String, actorId: String, actorName: String): String {
         val chamber = db.chamberDao().getChamber(chamberId)
+        val users = db.chamberDao().getUsersByChamber(chamberId)
         val clients = db.clientDao().getClientsSnapshot(chamberId)
         val cases = db.caseDao().getCasesSnapshot(chamberId)
         val hearings = db.hearingDao().getHearingsSnapshot(chamberId)
         val notes = db.noteDao().getNotesSnapshot(chamberId)
         val tasks = db.taskAndReminderDao().getTasksSnapshot(chamberId)
         val parties = db.caseDao().getPartiesSnapshot(chamberId)
+        val orders = db.caseDao().getOrdersSnapshot(chamberId)
+        val documents = db.documentDao().getDocumentsSnapshot(chamberId)
 
         val root = JSONObject().apply {
-            put("version", 1)
+            put("version", 2)
             put("exportedAt", System.currentTimeMillis())
             put("chamberId", chamberId)
             put("chamberName", chamber?.name ?: "")
+            if (chamber != null) {
+                put("chamber", JSONObject().apply {
+                    put("id", chamber.id)
+                    put("name", chamber.name)
+                    put("primaryCourt", chamber.primaryCourt)
+                    put("registrationNo", chamber.registrationNo)
+                })
+            }
+            put("users", JSONArray().apply {
+                users.forEach { u ->
+                    put(JSONObject().apply {
+                        put("id", u.id)
+                        put("fullName", u.fullName)
+                        put("phone", u.phone)
+                        put("email", u.email)
+                        put("barEnrollmentNo", u.barEnrollmentNo)
+                        put("primaryCourt", u.primaryCourt)
+                        put("practiceAreas", u.practiceAreas)
+                        put("role", u.role)
+                    })
+                }
+            })
             put("clients", JSONArray().apply {
                 clients.forEach { c ->
                     put(JSONObject().apply {
@@ -522,15 +557,69 @@ class AdvocateRepository(
                     })
                 }
             })
+            put("orders", JSONArray().apply {
+                orders.forEach { o ->
+                    put(JSONObject().apply {
+                        put("id", o.id); put("caseId", o.caseId); put("orderDate", o.orderDate)
+                        put("orderType", o.orderType); put("summaryText", o.summaryText)
+                    })
+                }
+            })
+            put("documents", JSONArray().apply {
+                documents.forEach { d ->
+                    put(JSONObject().apply {
+                        put("id", d.id); put("caseId", d.caseId); put("title", d.title)
+                        put("fileName", d.fileName); put("mimeType", d.mimeType)
+                        put("fileSizeBytes", d.fileSizeBytes); put("tags", d.tags)
+                        put("folderName", d.folderName); put("currentVersion", d.currentVersion)
+                    })
+                }
+            })
         }
-        logAction(chamberId, actorId, actorName, "BACKUP_EXPORTED", "Chamber", chamberId, "Exported ${cases.size} cases, ${clients.size} clients")
+        logAction(chamberId, actorId, actorName, "BACKUP_EXPORTED", "Chamber", chamberId, "Exported ${cases.size} cases, ${clients.size} clients, ${documents.size} documents")
         return root.toString(2)
     }
 
     suspend fun restoreChamberBackupJson(chamberId: String, jsonText: String, actorId: String, actorName: String): Int {
         val root = JSONObject(jsonText)
         val now = System.currentTimeMillis()
+        val todayIso = AppDate.today().toIsoString()
         var restored = 0
+
+        root.optJSONObject("chamber")?.let { ch ->
+            db.chamberDao().upsertChamber(
+                ChamberEntity(
+                    id = chamberId,
+                    name = ch.optString("name").ifBlank { root.optString("chamberName").ifBlank { "My Chamber" } },
+                    primaryCourt = ch.optString("primaryCourt"),
+                    registrationNo = ch.optString("registrationNo"),
+                    createdAt = now,
+                    updatedAt = now,
+                )
+            )
+            restored++
+        }
+        root.optJSONArray("users")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val u = arr.getJSONObject(i)
+                db.chamberDao().upsertUser(
+                    UserEntity(
+                        id = u.optString("id").ifBlank { actorId },
+                        chamberId = chamberId,
+                        fullName = u.optString("fullName").ifBlank { actorName },
+                        phone = u.optString("phone"),
+                        email = u.optString("email"),
+                        barEnrollmentNo = u.optString("barEnrollmentNo"),
+                        primaryCourt = u.optString("primaryCourt"),
+                        practiceAreas = u.optString("practiceAreas"),
+                        role = u.optString("role", "SENIOR_ADVOCATE"),
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                )
+                restored++
+            }
+        }
 
         root.optJSONArray("clients")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -661,14 +750,69 @@ class AdvocateRepository(
         root.optJSONArray("tasks")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
+                val dueDate = o.optString("dueDate")
+                // Auto-skip tasks whose date has already passed
+                if (dueDate.isNotBlank() && dueDate < todayIso) continue
                 db.taskAndReminderDao().upsertTask(
                     TaskEntity(
                         id = o.getString("id"),
                         chamberId = chamberId,
                         caseId = o.optString("caseId").ifBlank { null },
                         title = o.getString("title"),
-                        dueDate = o.optString("dueDate"),
+                        dueDate = dueDate,
                         isCompleted = o.optBoolean("isCompleted", false),
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                )
+                restored++
+            }
+        }
+        root.optJSONArray("orders")?.let { arr ->
+            val orderList = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        OrderEntity(
+                            id = o.getString("id"),
+                            chamberId = chamberId,
+                            caseId = o.getString("caseId"),
+                            orderDate = o.optString("orderDate"),
+                            orderType = o.optString("orderType"),
+                            summaryText = o.optString("summaryText"),
+                            createdAt = now,
+                            updatedAt = now,
+                        )
+                    )
+                }
+            }
+            if (orderList.isNotEmpty()) {
+                db.caseDao().upsertOrders(orderList)
+                restored += orderList.size
+            }
+        }
+        root.optJSONArray("documents")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val docId = o.getString("id")
+                val caseId = o.getString("caseId")
+                val safeFileName = o.optString("fileName", "$docId.pdf")
+                    .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                val targetDir = com.example.documents.PdfScannerHelper.chamberDocsDir(context, chamberId, caseId)
+                val localFile = java.io.File(targetDir, "${docId}_$safeFileName")
+                db.documentDao().upsertDocument(
+                    DocumentEntity(
+                        id = docId,
+                        chamberId = chamberId,
+                        caseId = caseId,
+                        title = o.optString("title", safeFileName),
+                        fileName = o.optString("fileName", safeFileName),
+                        mimeType = o.optString("mimeType", "application/pdf"),
+                        filePath = localFile.absolutePath,
+                        fileSizeBytes = o.optLong("fileSizeBytes", 0L),
+                        tags = o.optString("tags"),
+                        folderName = o.optString("folderName", "Pleadings"),
+                        currentVersion = o.optInt("currentVersion", 1),
                         createdAt = now,
                         updatedAt = now,
                     )

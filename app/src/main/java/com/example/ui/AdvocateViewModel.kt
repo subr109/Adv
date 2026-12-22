@@ -27,7 +27,10 @@ import com.example.data.local.entity.ReminderOffsetType
 import com.example.data.local.entity.TaskEntity
 import com.example.data.local.entity.UserEntity
 import com.example.data.preferences.AppSettingsState
+import com.example.cloud.DriveUnauthorizedException
+import com.example.cloud.GoogleDriveSyncClient
 import com.example.core.util.AppDate
+import com.example.core.util.AppUpdateInfo
 import com.example.documents.PdfScannerHelper
 import com.example.documents.PendingPdfAttachment
 import com.example.domain.ClashDetector
@@ -35,20 +38,32 @@ import com.example.domain.HearingClash
 import com.example.domain.IndiaCourtDirectory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.util.UUID
+
+data class DriveSyncUiState(
+    val isSyncing: Boolean = false,
+    val statusMessage: String = "",
+    val lastError: String? = null,
+    val needsReauth: Boolean = false,
+)
 
 data class ChamberDashboardData(
     val settings: AppSettingsState = AppSettingsState(),
@@ -76,6 +91,14 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
 
     private val _snackbarMessage = MutableStateFlow<String?>(null)
     val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
+
+    private val _driveSyncState = MutableStateFlow(DriveSyncUiState())
+    val driveSyncState: StateFlow<DriveSyncUiState> = _driveSyncState.asStateFlow()
+
+    // Kept strictly in memory — never logged or written to disk.
+    @Volatile
+    private var currentAccessToken: String? = null
+    private var autoSyncJob: Job? = null
 
     val uiState: StateFlow<ChamberDashboardData> = prefs.settingsFlow
         .flatMapLatest { settings ->
@@ -107,10 +130,12 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 Tuple5(notes, docs, tasks, reminders, logs)
             }
             combine(coreFlow, secondaryFlow) { core, extra ->
+                val todayIso = AppDate.today().toIsoString()
+                val activeTasks = extra.c.filter { it.dueDate.isBlank() || it.dueDate >= todayIso }
                 core.copy(
                     notes = extra.a,
                     documents = extra.b,
-                    tasks = extra.c,
+                    tasks = activeTasks,
                     reminders = extra.d,
                     auditLogs = extra.e,
                 )
@@ -123,6 +148,31 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     private val activeChamberIdFlow: Flow<String> = prefs.settingsFlow
         .map { it.activeChamberId }
         .distinctUntilChanged()
+
+    init {
+        viewModelScope.launch {
+            activeChamberIdFlow
+                .filter { it.isNotBlank() }
+                .collectLatest { cid ->
+                    withContext(Dispatchers.IO) {
+                        repo.purgeExpiredTasks(cid)
+                    }
+                }
+        }
+    }
+
+    fun purgeExpiredTasks() {
+        val cid = uiState.value.settings.activeChamberId
+        if (cid.isBlank()) return
+        viewModelScope.launch {
+            val removed = withContext(Dispatchers.IO) {
+                repo.purgeExpiredTasks(cid)
+            }
+            if (removed > 0) {
+                scheduleAutoDriveSync()
+            }
+        }
+    }
 
     fun observeCase(caseId: String): Flow<CaseEntity?> =
         activeChamberIdFlow.flatMapLatest { cid -> repo.observeCase(cid, caseId) }
@@ -160,13 +210,327 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
         _isUnlocked.value = true
     }
 
-    fun resetAllData() {
+    fun clearDriveReauthFlag() {
+        _driveSyncState.value = _driveSyncState.value.copy(needsReauth = false)
+    }
+
+    fun setAccessTokenSilently(token: String) {
+        currentAccessToken = token
+        _driveSyncState.value = _driveSyncState.value.copy(needsReauth = false, lastError = null)
+    }
+
+    fun dismissWhatsNew() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                app.database.clearAllTables()
+            prefs.dismissWhatsNew()
+        }
+    }
+
+    fun logoutAccount() {
+        currentAccessToken = null
+        autoSyncJob?.cancel()
+        viewModelScope.launch {
+            prefs.logoutKeepingData()
+            _driveSyncState.value = DriveSyncUiState()
+            showMessage("Logged out. Your cases and notes stay safely stored on Google Drive.")
+        }
+    }
+
+    /**
+     * Unified Advocate Login backed by Google Drive as the app's cloud server.
+     * - Automatically loads/merges existing cloud cases, notes, hearings, tasks, and PDFs.
+     * - Preserves all local chamber data when updating the app.
+     * - Creates a fresh workspace if the Google account has no data yet.
+     * - Triggers the "What's New" dialog when logging in after an app update.
+     */
+    fun onGoogleDriveLogin(accessToken: String) {
+        currentAccessToken = accessToken
+        viewModelScope.launch {
+            val prevSettings = uiState.value.settings
+            val currentVer = AppUpdateInfo.currentVersionCode
+            val isUpdateLogin = prevSettings.isUpdateReLogin(currentVer)
+            _driveSyncState.value = DriveSyncUiState(
+                isSyncing = true,
+                statusMessage = if (isUpdateLogin) "Updating & syncing your cases..." else "Signing in & loading your chamber...",
+            )
+            runCatching {
+                val userInfo = withContext(Dispatchers.IO) {
+                    GoogleDriveSyncClient.fetchUserInfo(accessToken)
+                }
+                val email = userInfo?.email?.ifBlank { prevSettings.googleAccountEmail }.orEmpty()
+                val name = userInfo?.name?.ifBlank { prevSettings.googleAccountName }.orEmpty()
+
+                val remoteMeta = withContext(Dispatchers.IO) {
+                    GoogleDriveSyncClient.findAppDataFile(accessToken, GoogleDriveSyncClient.SYNC_FILE_NAME)
+                }
+
+                // Determine active chamber/user IDs and merge remote cloud data if present
+                var chamberId = prevSettings.activeChamberId
+                var userId = prevSettings.activeUserId
+                var userName = uiState.value.currentUser?.fullName?.ifBlank { name }.orEmpty()
+                var mergedRemoteCount = 0
+
+                if (remoteMeta != null) {
+                    val mergeResult = performMergeFromDrive(
+                        accessToken = accessToken,
+                        remoteFileId = remoteMeta.id,
+                        fallbackChamberId = chamberId,
+                        fallbackUserId = userId,
+                        fallbackName = name,
+                    )
+                    chamberId = mergeResult.chamberId
+                    userId = mergeResult.userId
+                    userName = mergeResult.userName
+                    mergedRemoteCount = mergeResult.restoredCount
+                }
+
+                // If neither local nor cloud had a chamber yet, create one from Google profile
+                val now = System.currentTimeMillis()
+                if (chamberId.isBlank()) {
+                    chamberId = "chamber_${UUID.randomUUID().toString().take(8)}"
+                }
+                if (userId.isBlank()) {
+                    userId = "user_${UUID.randomUUID().toString().take(8)}"
+                }
+                if (userName.isBlank()) {
+                    userName = name.ifBlank { email.substringBefore("@").ifBlank { "Advocate" } }
+                }
+
+                val existingChamber = withContext(Dispatchers.IO) {
+                    app.database.chamberDao().getChamber(chamberId)
+                }
+                val existingUsers = withContext(Dispatchers.IO) {
+                    app.database.chamberDao().getUsersByChamber(chamberId)
+                }
+                if (existingChamber == null || existingUsers.isEmpty()) {
+                    val chamber = existingChamber ?: ChamberEntity(
+                        id = chamberId,
+                        name = "Chambers of $userName",
+                        primaryCourt = "District Court",
+                        registrationNo = "",
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                    val user = existingUsers.firstOrNull() ?: UserEntity(
+                        id = userId,
+                        chamberId = chamberId,
+                        fullName = userName,
+                        email = email,
+                        primaryCourt = chamber.primaryCourt,
+                        practiceAreas = "Civil, Criminal, NI Act 138",
+                        role = ChamberRole.SENIOR_ADVOCATE.name,
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                    repo.saveChamberAndUser(chamber, user)
+                }
+
+                // Push merged state (+ missing PDFs) back to Drive so server is always up to date
+                val savedFileId = performUploadToDriveForChamber(
+                    accessToken = accessToken,
+                    chamberId = chamberId,
+                    actorId = userId,
+                    actorName = userName,
+                    existingFileId = remoteMeta?.id ?: prevSettings.driveSyncFileId.ifBlank { null },
+                )
+
+                prefs.restoreCloudSession(
+                    chamberId = chamberId,
+                    userId = userId,
+                    accountEmail = email,
+                    accountName = userName,
+                    driveFileId = savedFileId,
+                    syncedAtMillis = System.currentTimeMillis(),
+                    currentVersionCode = currentVer,
+                    showWhatsNew = isUpdateLogin,
+                )
+                _isUnlocked.value = true
+                _driveSyncState.value = DriveSyncUiState(
+                    isSyncing = false,
+                    statusMessage = "Synced with Google Drive",
+                )
+                when {
+                    isUpdateLogin -> showMessage("Welcome back! App updated — all your cases and notes are preserved.")
+                    mergedRemoteCount > 0 -> showMessage("Logged in! Your cases and notes are synced.")
+                    else -> showMessage("Logged in to AdvocateDesk")
+                }
+            }.onFailure { err ->
+                handleDriveError(err)
             }
-            prefs.clearAllPreferences()
-            _isUnlocked.value = false
+        }
+    }
+
+    fun syncNowToGoogleDrive(tokenOverride: String? = null, silent: Boolean = false) {
+        val state = uiState.value
+        if (!state.settings.isGoogleDriveConnected && tokenOverride == null) {
+            if (!silent) showMessage("Please log in with Google to sync.")
+            return
+        }
+        val cid = state.settings.activeChamberId
+        if (cid.isBlank()) return
+        val token = tokenOverride ?: currentAccessToken
+        if (token.isNullOrBlank()) {
+            _driveSyncState.value = _driveSyncState.value.copy(needsReauth = true)
+            return
+        }
+        currentAccessToken = token
+        viewModelScope.launch {
+            if (!silent) {
+                _driveSyncState.value = DriveSyncUiState(isSyncing = true, statusMessage = "Syncing to Google Drive...")
+            } else {
+                _driveSyncState.value = _driveSyncState.value.copy(isSyncing = true, lastError = null)
+            }
+            runCatching {
+                val fileId = performUploadToDriveForChamber(
+                    accessToken = token,
+                    chamberId = cid,
+                    actorId = state.settings.activeUserId,
+                    actorName = state.currentUser?.fullName ?: "Advocate",
+                    existingFileId = state.settings.driveSyncFileId.ifBlank { null },
+                )
+                val now = System.currentTimeMillis()
+                prefs.updateDriveSyncStatus(fileId, now)
+                _driveSyncState.value = DriveSyncUiState(
+                    isSyncing = false,
+                    statusMessage = "Synced to Google Drive",
+                )
+                if (!silent) showMessage("All cases & PDFs synced to Google Drive")
+            }.onFailure { err ->
+                handleDriveError(err, silent = silent)
+            }
+        }
+    }
+
+    private fun scheduleAutoDriveSync() {
+        if (!uiState.value.settings.isGoogleDriveConnected) return
+        autoSyncJob?.cancel()
+        autoSyncJob = viewModelScope.launch {
+            delay(2000L)
+            syncNowToGoogleDrive(silent = true)
+        }
+    }
+
+    private data class DriveMergeResult(
+        val chamberId: String,
+        val userId: String,
+        val userName: String,
+        val restoredCount: Int,
+    )
+
+    private suspend fun performUploadToDriveForChamber(
+        accessToken: String,
+        chamberId: String,
+        actorId: String,
+        actorName: String,
+        existingFileId: String?,
+    ): String {
+        return withContext(Dispatchers.IO) {
+            repo.purgeExpiredTasks(chamberId)
+            val json = repo.exportChamberBackupJson(chamberId, actorId, actorName)
+            val resolvedFileId = existingFileId ?: GoogleDriveSyncClient.findAppDataFile(
+                accessToken,
+                GoogleDriveSyncClient.SYNC_FILE_NAME,
+            )?.id
+            val savedId = GoogleDriveSyncClient.uploadJson(
+                accessToken = accessToken,
+                existingFileId = resolvedFileId,
+                fileName = GoogleDriveSyncClient.SYNC_FILE_NAME,
+                jsonBody = json,
+            )
+            // Upload missing PDF files to Drive appDataFolder
+            val docs = repo.getDocumentsSnapshot(chamberId)
+            if (docs.isNotEmpty()) {
+                val remoteDocs = GoogleDriveSyncClient.listDocumentFiles(accessToken)
+                docs.forEach { doc ->
+                    val localFile = File(doc.filePath)
+                    if (localFile.exists() && localFile.length() > 0L) {
+                        val driveName = GoogleDriveSyncClient.driveDocFileName(doc.id)
+                        if (!remoteDocs.containsKey(driveName)) {
+                            GoogleDriveSyncClient.uploadDocumentFile(
+                                accessToken = accessToken,
+                                docId = doc.id,
+                                file = localFile,
+                                mimeType = doc.mimeType,
+                            )
+                        }
+                    }
+                }
+            }
+            savedId
+        }
+    }
+
+    private suspend fun performMergeFromDrive(
+        accessToken: String,
+        remoteFileId: String,
+        fallbackChamberId: String,
+        fallbackUserId: String,
+        fallbackName: String,
+    ): DriveMergeResult {
+        return withContext(Dispatchers.IO) {
+            val json = GoogleDriveSyncClient.downloadJson(accessToken, remoteFileId)
+                ?: throw IllegalStateException("Could not load data from Google Drive")
+            val root = JSONObject(json)
+            val resolvedChamberId = fallbackChamberId
+                .ifBlank { root.optString("chamberId") }
+                .ifBlank { "chamber_${UUID.randomUUID().toString().take(8)}" }
+            val usersArr = root.optJSONArray("users")
+            val resolvedUserId = fallbackUserId
+                .ifBlank { usersArr?.optJSONObject(0)?.optString("id").orEmpty() }
+                .ifBlank { "user_${UUID.randomUUID().toString().take(8)}" }
+            val resolvedUserName = usersArr?.optJSONObject(0)?.optString("fullName")?.takeIf { it.isNotBlank() }
+                ?: fallbackName.ifBlank { "Advocate" }
+
+            val count = repo.restoreChamberBackupJson(
+                chamberId = resolvedChamberId,
+                jsonText = json,
+                actorId = resolvedUserId,
+                actorName = resolvedUserName,
+            )
+            // Download any PDF files missing locally into the confined chamber docs directory
+            val docs = repo.getDocumentsSnapshot(resolvedChamberId)
+            if (docs.isNotEmpty()) {
+                val remoteDocs = GoogleDriveSyncClient.listDocumentFiles(accessToken)
+                val baseDir = File(app.filesDir, "chambers/$resolvedChamberId/docs")
+                docs.forEach { doc ->
+                    val localFile = File(doc.filePath)
+                    if (!localFile.exists() || localFile.length() == 0L) {
+                        val driveFileId = remoteDocs[GoogleDriveSyncClient.driveDocFileName(doc.id)]
+                        if (driveFileId != null) {
+                            GoogleDriveSyncClient.downloadDocumentFile(
+                                accessToken = accessToken,
+                                driveFileId = driveFileId,
+                                allowedBaseDir = baseDir,
+                                targetFile = localFile,
+                            )
+                        }
+                    }
+                }
+            }
+            DriveMergeResult(
+                chamberId = resolvedChamberId,
+                userId = resolvedUserId,
+                userName = resolvedUserName,
+                restoredCount = count,
+            )
+        }
+    }
+
+    private fun handleDriveError(err: Throwable, silent: Boolean = false) {
+        if (err is DriveUnauthorizedException) {
+            currentAccessToken = null
+            _driveSyncState.value = DriveSyncUiState(
+                isSyncing = false,
+                needsReauth = true,
+                lastError = "Google sign-in needed to continue syncing.",
+            )
+            if (!silent) showMessage("Please sign in to Google Drive again.")
+        } else {
+            val msg = err.message ?: "Google Drive sync error"
+            _driveSyncState.value = DriveSyncUiState(
+                isSyncing = false,
+                lastError = msg,
+            )
+            if (!silent) showMessage(msg)
         }
     }
 
@@ -212,7 +576,13 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 updatedAt = now,
             )
             repo.saveChamberAndUser(chamber, user)
-            prefs.completeOnboarding(chamberId, userId, dpdpAccepted, pin)
+            prefs.completeOnboarding(
+                chamberId = chamberId,
+                userId = userId,
+                dpdpAccepted = dpdpAccepted,
+                pin = pin,
+                currentVersionCode = AppUpdateInfo.currentVersionCode,
+            )
             _isUnlocked.value = true
         }
     }
@@ -250,6 +620,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
             )
             repo.saveChamberAndUser(chamber, user)
             showMessage("Profile saved")
+            scheduleAutoDriveSync()
         }
     }
 
@@ -390,6 +761,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
             } else {
                 showMessage(if (existingId != null) "Case details updated" else "Case saved")
             }
+            scheduleAutoDriveSync()
             onSaved(savedId)
         }
     }
@@ -419,6 +791,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 actorName = state.currentUser?.fullName ?: "Advocate",
             )
             showMessage("Next hearing date added: $nextDate")
+            scheduleAutoDriveSync()
         }
     }
 
@@ -432,6 +805,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 state.currentUser?.fullName ?: "Advocate",
             )
             showMessage("Case moved to archive/deleted")
+            scheduleAutoDriveSync()
         }
     }
 
@@ -461,6 +835,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
             )
             repo.upsertClient(client, state.settings.activeUserId, state.currentUser?.fullName ?: "Advocate")
             showMessage("Client saved")
+            scheduleAutoDriveSync()
         }
     }
 
@@ -474,6 +849,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 state.currentUser?.fullName ?: "Advocate",
             )
             showMessage("Client deleted")
+            scheduleAutoDriveSync()
         }
     }
 
@@ -509,6 +885,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 state.currentUser?.fullName ?: "Advocate",
             )
             showMessage("Added to Court Diary")
+            scheduleAutoDriveSync()
         }
     }
 
@@ -552,6 +929,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 state.currentUser?.fullName ?: "Advocate",
             )
             showMessage("Note saved")
+            scheduleAutoDriveSync()
         }
     }
 
@@ -564,6 +942,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 state.settings.activeUserId,
                 state.currentUser?.fullName ?: "Advocate",
             )
+            scheduleAutoDriveSync()
         }
     }
 
@@ -601,6 +980,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                     state.currentUser?.fullName ?: "Advocate",
                 )
                 showMessage("PDF created: ${file.name}")
+                scheduleAutoDriveSync()
             } else {
                 showMessage("Could not generate PDF from image")
             }
@@ -646,8 +1026,14 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             when {
-                uploadedCount == 1 -> showMessage("Added $lastName")
-                uploadedCount > 1 -> showMessage("Added $uploadedCount documents to this case")
+                uploadedCount == 1 -> {
+                    showMessage("Added $lastName")
+                    scheduleAutoDriveSync()
+                }
+                uploadedCount > 1 -> {
+                    showMessage("Added $uploadedCount documents to this case")
+                    scheduleAutoDriveSync()
+                }
                 else -> showMessage("Could not import selected file(s)")
             }
         }
@@ -663,6 +1049,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 state.currentUser?.fullName ?: "Advocate",
             )
             showMessage("Document removed")
+            scheduleAutoDriveSync()
         }
     }
 
@@ -682,10 +1069,23 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun toggleTask(task: TaskEntity) {
-        viewModelScope.launch { repo.toggleTask(task) }
+        viewModelScope.launch {
+            repo.toggleTask(task)
+            scheduleAutoDriveSync()
+        }
     }
 
-    fun addQuickTask(caseId: String?, title: String) {
+    fun addQuickTask(caseId: String?, title: String, dueDate: String = AppDate.today().toIsoString()) {
+        val parsed = AppDate.parseIso(dueDate.trim())
+        val today = AppDate.today()
+        if (parsed == null) {
+            showMessage("Please select a valid date (YYYY-MM-DD).")
+            return
+        }
+        if (parsed < today) {
+            showMessage("Past dates are automatically expired. Choose today or a future date.")
+            return
+        }
         viewModelScope.launch {
             val state = uiState.value
             val now = System.currentTimeMillis()
@@ -694,14 +1094,15 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                     id = "tsk_${UUID.randomUUID().toString().take(8)}",
                     chamberId = state.settings.activeChamberId,
                     caseId = caseId,
-                    title = title,
-                    dueDate = AppDate.today().toIsoString(),
+                    title = title.trim(),
+                    dueDate = parsed.toIsoString(),
                     assignedToUserId = state.settings.activeUserId,
                     createdAt = now,
                     updatedAt = now,
                 )
             )
-            showMessage("Task added")
+            showMessage("Task scheduled for ${parsed.toIsoString()}")
+            scheduleAutoDriveSync()
         }
     }
 

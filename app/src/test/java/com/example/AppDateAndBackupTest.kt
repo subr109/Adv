@@ -121,13 +121,27 @@ class AppDateAndBackupTest {
             actorId = "u1",
             actorName = "Adv. Roy",
         )
+        val today = AppDate.today()
+        val tomorrow = today.plusDays(1)
         sourceRepo.addTask(
             TaskEntity(
                 id = "task_1",
                 chamberId = cid,
                 caseId = "case_state_1",
                 title = "Collect certified order",
-                dueDate = "2026-12-27",
+                dueDate = tomorrow.toIsoString(),
+                isCompleted = false,
+                createdAt = now,
+                updatedAt = now,
+            )
+        )
+        sourceRepo.addTask(
+            TaskEntity(
+                id = "task_expired",
+                chamberId = cid,
+                caseId = "case_state_1",
+                title = "Expired task",
+                dueDate = today.minusDays(2).toIsoString(),
                 isCompleted = false,
                 createdAt = now,
                 updatedAt = now,
@@ -152,8 +166,84 @@ class AppDateAndBackupTest {
         val restoredTasks = targetDb.taskAndReminderDao().observeTasks("ch_restored").first()
         assertEquals(1, restoredTasks.size)
         assertEquals("Collect certified order", restoredTasks.first().title)
+        assertNotNull(targetDb.chamberDao().getChamber("ch_restored"))
 
         sourceDb.close()
         targetDb.close()
+    }
+
+    @Test
+    fun `one case with multiple hearings still counts as exactly one case`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AdvocateDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = AdvocateRepository(context, db)
+        val now = System.currentTimeMillis()
+        val cid = "ch_count"
+        val baseCase = CaseEntity(
+            id = "case_single",
+            chamberId = cid,
+            caseTitle = "State vs Test Accused",
+            caseType = "G.R. Case",
+            caseNumber = "101",
+            caseYear = "2026",
+            courtName = "Kakdwip Court",
+            nextHearingDate = "2026-12-22",
+            stage = "Appearance",
+            createdAt = now,
+            updatedAt = now,
+        )
+        repo.upsertCaseWithAutoHearing(baseCase, "u1", "Adv. Roy")
+
+        repeat(5) { idx ->
+            val current = db.caseDao().getCase(cid, "case_single")!!
+            repo.addNextHearingForCase(
+                caseEntity = current,
+                nextDate = "2027-0${idx + 1}-15",
+                startTimeMinutes = 630,
+                courtName = "Kakdwip Court",
+                courtNumber = "A.C.J.M Court",
+                judgeName = "Hon. ACJM",
+                purpose = "Hearing ${idx + 1}",
+                businessRecorded = "Adjourned",
+                actorId = "u1",
+                actorName = "Adv. Roy",
+            )
+        }
+
+        val allCases = repo.observeCases(cid).first()
+        val allHearings = repo.observeHearingsForCase(cid, "case_single").first()
+        assertEquals(1, allCases.size)
+        assertEquals(6, allHearings.size)
+        assertEquals("2027-05-15", allCases.first().nextHearingDate)
+
+        db.close()
+    }
+
+    @Test
+    fun `purgeExpiredTasks deletes only past-date tasks and keeps today and future tasks`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AdvocateDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val repo = AdvocateRepository(context, db)
+        val now = System.currentTimeMillis()
+        val cid = "ch_tasks"
+        val today = AppDate.today()
+
+        repo.addTask(TaskEntity("t_past", cid, null, "Old Task", today.minusDays(1).toIsoString(), createdAt = now, updatedAt = now))
+        repo.addTask(TaskEntity("t_today", cid, null, "Today Task", today.toIsoString(), createdAt = now, updatedAt = now))
+        repo.addTask(TaskEntity("t_future", cid, null, "Future Task", today.plusDays(3).toIsoString(), createdAt = now, updatedAt = now))
+
+        val deletedCount = repo.purgeExpiredTasks(cid, today.toIsoString())
+        assertEquals(1, deletedCount)
+
+        val remaining = repo.observeTasks(cid).first()
+        assertEquals(2, remaining.size)
+        assertTrue(remaining.any { it.id == "t_today" })
+        assertTrue(remaining.any { it.id == "t_future" })
+
+        db.close()
     }
 }

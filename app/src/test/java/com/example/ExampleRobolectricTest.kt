@@ -5,18 +5,19 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AdvocateDatabase
 import com.example.data.local.entity.CaseEntity
 import com.example.data.local.entity.ChamberEntity
+import com.example.data.preferences.AppSettingsState
 import com.example.data.repository.AdvocateRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,81 +88,44 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `fresh onboarding has zero demo data and switches tabs and language`() {
+    fun `fresh launch shows clean Login with Google screen with no restore button or OTP form`() {
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("onboarding_name_input").performScrollTo().performTextInput("Adv. Test")
-        composeRule.onNodeWithTag("dpdp_consent_checkbox").performScrollTo().performClick()
-        composeRule.onNodeWithTag("complete_onboarding_button").performScrollTo().performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("nav_cases").fetchSemanticsNodes().isNotEmpty()
-        }
-        assertTrue(composeRule.onAllNodesWithTag("clash_alert_banner").fetchSemanticsNodes().isEmpty())
-        composeRule.onNodeWithTag("nav_cases").performClick()
+        composeRule.onNodeWithTag("login_with_google_btn").assertIsDisplayed()
+        composeRule.onNodeWithText("Login with Google").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("onboarding_google_drive_restore_btn").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("onboarding_otp_input").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("send_otp_button").fetchSemanticsNodes().isEmpty())
+
+        // Language chips switch cleanly on Login screen
+        composeRule.onNodeWithTag("login_lang_bn").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("add_case_fab").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_settings").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("lang_bn").performClick()
+        composeRule.onNodeWithTag("login_lang_en").performClick()
         composeRule.waitForIdle()
     }
 
     @Test
-    fun `add case screen removes CNR and supports multiple petitioners and respondents`() {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("onboarding_name_input").fetchSemanticsNodes().isNotEmpty() ||
-                composeRule.onAllNodesWithTag("nav_cases").fetchSemanticsNodes().isNotEmpty()
-        }
-        if (composeRule.onAllNodesWithTag("nav_cases").fetchSemanticsNodes().isEmpty()) {
-            runCatching {
-                composeRule.onNodeWithTag("onboarding_name_input").performScrollTo().performTextInput("Adv. Roy")
-                composeRule.onNodeWithTag("dpdp_consent_checkbox").performScrollTo().performClick()
-                composeRule.onNodeWithTag("complete_onboarding_button").performScrollTo().performClick()
-            }
-        }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("nav_cases").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag("nav_cases").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("add_case_fab").performClick()
-        composeRule.waitForIdle()
+    fun `version update detection requires re-login while preserving state`() {
+        val fresh = AppSettingsState()
+        assertTrue(fresh.requiresLogin(currentVersionCode = 1))
+        assertFalse(fresh.isUpdateReLogin(currentVersionCode = 1))
 
-        // CNR input and fetch controls are gone
-        assertTrue(composeRule.onAllNodesWithTag("cnr_input_field").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeRule.onAllNodesWithTag("fetch_ecourts_webview_btn").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeRule.onAllNodesWithTag("fetch_third_party_btn").fetchSemanticsNodes().isEmpty())
+        val loggedInV1 = AppSettingsState(
+            onboardingCompleted = true,
+            lastLoggedInVersionCode = 1,
+            isLoggedOut = false,
+            googleAccountEmail = "advocate@example.com",
+        )
+        assertFalse(loggedInV1.requiresLogin(currentVersionCode = 1))
+        assertFalse(loggedInV1.isUpdateReLogin(currentVersionCode = 1))
 
-        // Dynamic petitioner and respondent buttons work
-        composeRule.onNodeWithTag("petitioner_input_0").performScrollTo().performTextInput("Petitioner One")
-        composeRule.onNodeWithTag("add_petitioner_btn").performScrollTo().performClick()
-        composeRule.onNodeWithTag("petitioner_input_1").performScrollTo().performTextInput("Petitioner Two")
+        // After app update to version 2 -> prompts login with update banner
+        assertTrue(loggedInV1.requiresLogin(currentVersionCode = 2))
+        assertTrue(loggedInV1.isUpdateReLogin(currentVersionCode = 2))
 
-        composeRule.onNodeWithTag("respondent_input_0").performScrollTo().performTextInput("Respondent One")
-        composeRule.onNodeWithTag("add_respondent_btn").performScrollTo().performClick()
-        composeRule.onNodeWithTag("respondent_input_1").performScrollTo().performTextInput("Respondent Two")
-
-        // New dropdowns and fields exist
-        composeRule.onNodeWithTag("state_dropdown").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("district_dropdown").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("court_dropdown").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("police_case_number_input").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("case_type_dropdown").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("case_number_input").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("case_year_dropdown").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("permanent_mobile_input").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("secondary_mobile_input").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("add_case_pdfs_btn").performScrollTo().assertIsDisplayed()
-
-        // Case Mode: switching to State replaces Petitioner with State and Respondent with Accused
-        composeRule.onNodeWithTag("case_mode_state").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("state_party_input").performScrollTo().assertIsDisplayed()
-        assertTrue(composeRule.onAllNodesWithTag("add_petitioner_btn").fetchSemanticsNodes().isEmpty())
-
-        // Switching back to Petitioner restores Petitioner fields
-        composeRule.onNodeWithTag("case_mode_petitioner").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("add_petitioner_btn").performScrollTo().assertIsDisplayed()
+        // After manual logout on same version -> prompts normal login
+        val loggedOutV1 = loggedInV1.copy(isLoggedOut = true)
+        assertTrue(loggedOutV1.requiresLogin(currentVersionCode = 1))
+        assertFalse(loggedOutV1.isUpdateReLogin(currentVersionCode = 1))
     }
 
     @Test
@@ -175,7 +139,6 @@ class ExampleRobolectricTest {
         val cid = "ch_sync"
         db.chamberDao().upsertChamber(ChamberEntity(cid, "Sync Chamber", "High Court", createdAt = now, updatedAt = now))
 
-        // 1. Auto-create client from case mobile number
         val clientId1 = repo.resolveOrSyncClientForCase(
             chamberId = cid,
             requestedClientId = null,
@@ -185,7 +148,6 @@ class ExampleRobolectricTest {
             actorId = "u1",
             actorName = "Adv. Sen",
         )
-        // 2. Deduplicate when same last-10 digits are entered without +91
         val clientId2 = repo.resolveOrSyncClientForCase(
             chamberId = cid,
             requestedClientId = null,
@@ -200,7 +162,6 @@ class ExampleRobolectricTest {
         assertEquals(1, clients.size)
         assertTrue(clients.first().notes.contains("9830099999"))
 
-        // 3. Save case with initial hearing date & parties
         val initialCase = CaseEntity(
             id = "case_1",
             chamberId = cid,
@@ -225,7 +186,6 @@ class ExampleRobolectricTest {
             respondents = listOf("State"),
         )
 
-        // 4. Edit case in place preserving id and createdAt, updating parties
         val editedCase = initialCase.copy(
             caseTitle = "Ramesh Das & Anr vs State",
             stage = "Arguments",
@@ -244,7 +204,6 @@ class ExampleRobolectricTest {
         val partiesAfterEdit = db.caseDao().observeParties(cid, "case_1").first()
         assertEquals(3, partiesAfterEdit.size)
 
-        // 5. Add multiple next hearing dates sequentially
         repo.addNextHearingForCase(
             caseEntity = reloadedAfterEdit!!,
             nextDate = "2027-01-05",

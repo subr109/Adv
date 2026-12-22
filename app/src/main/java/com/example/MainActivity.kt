@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
 import android.hardware.biometrics.BiometricPrompt
@@ -12,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -52,13 +54,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.cloud.GoogleDriveSyncClient
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.stringsFor
+import com.example.core.util.AppUpdateInfo
 import com.example.documents.PdfScannerHelper
 import com.example.ui.AdvocateViewModel
+import com.example.ui.DriveSyncUiState
 import com.example.ui.components.AddAppointmentDialog
 import com.example.ui.components.AddNoteDialog
+import com.example.ui.components.ScanCasePickerDialog
+import com.example.ui.components.ScanUploadSource
+import com.example.ui.components.WhatsNewDialog
 import com.example.ui.screens.AddCaseScreen
 import com.example.ui.screens.AppLockScreen
 import com.example.ui.screens.CaseDetailScreen
@@ -69,6 +81,9 @@ import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.AdvocateDeskTheme
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.Scope
 
 private enum class MainTab { HOME, CASES, DIARY, CLIENTS, SETTINGS }
 
@@ -87,21 +102,119 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
+            val driveSyncState by viewModel.driveSyncState.collectAsStateWithLifecycle()
             val isUnlocked by viewModel.isUnlocked.collectAsStateWithLifecycle()
             val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()
             val strings = remember(state.settings.language) { stringsFor(state.settings.language) }
+            val lifecycleOwner = LocalLifecycleOwner.current
+
+            var pendingDriveAction by remember { mutableStateOf<DriveAuthAction?>(null) }
+
+            val driveAuthLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.StartIntentSenderForResult()
+            ) { result ->
+                val action = pendingDriveAction
+                pendingDriveAction = null
+                if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                    runCatching {
+                        val authResult = Identity.getAuthorizationClient(this)
+                            .getAuthorizationResultFromIntent(result.data!!)
+                        val token = authResult.accessToken
+                        if (!token.isNullOrBlank()) {
+                            handleDriveToken(viewModel, token, action ?: DriveAuthAction.LOGIN)
+                        } else {
+                            viewModel.showMessage("Google Drive authorization returned no token.")
+                        }
+                    }.onFailure { err ->
+                        viewModel.showMessage("Google Drive sign-in failed: ${err.message}")
+                    }
+                } else if (action != DriveAuthAction.SILENT_REFRESH) {
+                    viewModel.showMessage("Google Drive sign-in cancelled.")
+                }
+            }
+
+            fun requestGoogleDriveAuth(action: DriveAuthAction) {
+                val request = AuthorizationRequest.builder()
+                    .setRequestedScopes(
+                        listOf(
+                            Scope(GoogleDriveSyncClient.SCOPE_DRIVE_APPDATA),
+                            Scope("openid"),
+                            Scope("email"),
+                            Scope("profile"),
+                        )
+                    )
+                    .build()
+
+                Identity.getAuthorizationClient(this)
+                    .authorize(request)
+                    .addOnSuccessListener { authResult ->
+                        if (authResult.hasResolution()) {
+                            if (action == DriveAuthAction.SILENT_REFRESH) {
+                                viewModel.clearDriveReauthFlag()
+                                return@addOnSuccessListener
+                            }
+                            pendingDriveAction = action
+                            val pendingIntent = authResult.pendingIntent
+                            if (pendingIntent != null) {
+                                driveAuthLauncher.launch(
+                                    IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                                )
+                            } else {
+                                viewModel.showMessage("Could not start Google sign-in prompt.")
+                            }
+                        } else {
+                            val token = authResult.accessToken
+                            if (!token.isNullOrBlank()) {
+                                handleDriveToken(viewModel, token, action)
+                            } else if (action != DriveAuthAction.SILENT_REFRESH) {
+                                viewModel.showMessage("No Google Drive access token received.")
+                            }
+                        }
+                    }
+                    .addOnFailureListener { err ->
+                        if (action != DriveAuthAction.SILENT_REFRESH) {
+                            viewModel.showMessage("Google Drive auth unavailable: ${err.message}")
+                        }
+                    }
+            }
+
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        viewModel.purgeExpiredTasks()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            LaunchedEffect(driveSyncState.needsReauth, state.settings.isGoogleDriveConnected) {
+                if (state.settings.isGoogleDriveConnected && driveSyncState.needsReauth) {
+                    requestGoogleDriveAuth(DriveAuthAction.SILENT_REFRESH)
+                }
+            }
 
             AdvocateDeskTheme(
                 darkTheme = state.settings.darkMode,
                 language = state.settings.language,
             ) {
                 CompositionLocalProvider(LocalAppStrings provides strings) {
+                    val currentVer = AppUpdateInfo.currentVersionCode
+                    val needsLogin = state.settings.requiresLogin(currentVer)
+                    val isUpdateReLogin = state.settings.isUpdateReLogin(currentVer)
+
                     when {
-                        !state.settings.onboardingCompleted -> {
+                        needsLogin -> {
                             OnboardingScreen(
                                 currentLanguage = state.settings.language,
                                 onLanguageChange = viewModel::setLanguage,
-                                onComplete = viewModel::completeOnboarding,
+                                isGoogleDriveSyncing = driveSyncState.isSyncing,
+                                googleDriveStatusMessage = driveSyncState.lastError ?: driveSyncState.statusMessage,
+                                isUpdateReLogin = isUpdateReLogin,
+                                savedAccountEmail = state.settings.googleAccountEmail,
+                                onLoginWithGoogle = {
+                                    requestGoogleDriveAuth(DriveAuthAction.LOGIN)
+                                },
                             )
                         }
                         state.settings.isAppLockEnabled && !isUnlocked -> {
@@ -115,12 +228,36 @@ class MainActivity : ComponentActivity() {
                         else -> {
                             AdvocateDeskMainShell(
                                 viewModel = viewModel,
+                                driveSyncState = driveSyncState,
                                 snackbarMessage = snackbarMessage,
+                                onLoginGoogleDrive = { requestGoogleDriveAuth(DriveAuthAction.LOGIN) },
+                                onSyncGoogleDriveNow = { requestGoogleDriveAuth(DriveAuthAction.SYNC_NOW) },
                             )
+                            if (state.settings.pendingWhatsNewVersionCode == currentVer) {
+                                WhatsNewDialog(onDismiss = viewModel::dismissWhatsNew)
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+
+    private enum class DriveAuthAction {
+        LOGIN,
+        SYNC_NOW,
+        SILENT_REFRESH,
+    }
+
+    private fun handleDriveToken(
+        viewModel: AdvocateViewModel,
+        token: String,
+        action: DriveAuthAction,
+    ) {
+        when (action) {
+            DriveAuthAction.LOGIN -> viewModel.onGoogleDriveLogin(accessToken = token)
+            DriveAuthAction.SYNC_NOW -> viewModel.syncNowToGoogleDrive(tokenOverride = token)
+            DriveAuthAction.SILENT_REFRESH -> viewModel.setAccessTokenSilently(token)
         }
     }
 
@@ -150,7 +287,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AdvocateDeskMainShell(
     viewModel: AdvocateViewModel,
+    driveSyncState: DriveSyncUiState,
     snackbarMessage: String?,
+    onLoginGoogleDrive: () -> Unit,
+    onSyncGoogleDriveNow: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val strings = LocalAppStrings.current
@@ -161,25 +301,40 @@ private fun AdvocateDeskMainShell(
     var subRoute by remember { mutableStateOf<AppSubRoute>(AppSubRoute.None) }
     var showQuickNoteDialog by remember { mutableStateOf(false) }
     var showQuickAppointmentDialog by remember { mutableStateOf(false) }
+    var showScanCasePicker by remember { mutableStateOf(false) }
+    var selectedScanCaseId by remember { mutableStateOf<String?>(null) }
     var pendingScanUri by remember { mutableStateOf<Uri?>(null) }
 
     val quickCameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
     ) { success ->
         val uri = pendingScanUri
-        val targetCaseId = state.cases.firstOrNull()?.id
+        val targetCaseId = selectedScanCaseId
         if (success && uri != null && targetCaseId != null) {
             viewModel.scanImagesToPdf(targetCaseId, "QuickScan", "Scanned PDFs", "quickscan", listOf(uri))
         }
+        selectedScanCaseId = null
+        pendingScanUri = null
     }
 
     val quickPhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 5)
     ) { uris ->
-        val targetCaseId = state.cases.firstOrNull()?.id
+        val targetCaseId = selectedScanCaseId
         if (uris.isNotEmpty() && targetCaseId != null) {
             viewModel.scanImagesToPdf(targetCaseId, "QuickScan", "Scanned PDFs", "quickscan", uris)
         }
+        selectedScanCaseId = null
+    }
+
+    val quickPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        val targetCaseId = selectedScanCaseId
+        if (uris.isNotEmpty() && targetCaseId != null) {
+            viewModel.uploadDocumentUris(targetCaseId, "Scanned PDFs", "quickupload", uris)
+        }
+        selectedScanCaseId = null
     }
 
     LaunchedEffect(snackbarMessage) {
@@ -400,21 +555,13 @@ private fun AdvocateDeskMainShell(
                                 if (state.cases.isEmpty()) {
                                     viewModel.showMessage("Add a case first to attach scanned PDFs.")
                                 } else {
-                                    runCatching {
-                                        val (uri, _) = PdfScannerHelper.createTempCameraUri(context)
-                                        pendingScanUri = uri
-                                        quickCameraLauncher.launch(uri)
-                                    }.onFailure {
-                                        quickPhotoLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
-                                    }
+                                    showScanCasePicker = true
                                 }
                             },
                             onOpenAddAppointment = { showQuickAppointmentDialog = true },
                             onOpenDiary = { activeTab = MainTab.DIARY },
                             onToggleTask = viewModel::toggleTask,
-                            onAddTask = { title -> viewModel.addQuickTask(null, title) },
+                            onAddTask = { title, dueDate -> viewModel.addQuickTask(null, title, dueDate) },
                         )
                         MainTab.CASES -> CasesListScreen(
                             cases = state.cases,
@@ -446,6 +593,7 @@ private fun AdvocateDeskMainShell(
                         )
                         MainTab.SETTINGS -> SettingsScreen(
                             state = state,
+                            driveSyncState = driveSyncState,
                             onLanguageChange = viewModel::setLanguage,
                             onDarkModeChange = viewModel::setDarkMode,
                             onSetPin = viewModel::setAppLockPin,
@@ -454,7 +602,9 @@ private fun AdvocateDeskMainShell(
                             onUpdateProfile = viewModel::updateProfile,
                             onExportBackup = { viewModel.exportBackupAndShare(context) },
                             onRestoreBackup = { uri -> viewModel.restoreBackupFromUri(context, uri) },
-                            onResetAllData = viewModel::resetAllData,
+                            onLoginGoogleDrive = onLoginGoogleDrive,
+                            onSyncGoogleDriveNow = onSyncGoogleDriveNow,
+                            onLogout = viewModel::logoutAccount,
                         )
                     }
                 }
@@ -484,6 +634,38 @@ private fun AdvocateDeskMainShell(
             onSave = { title, date, startMins, loc, notes ->
                 viewModel.addHearingOrAppointment(null, date, startMins, loc, notes, true, title)
                 showQuickAppointmentDialog = false
+            },
+        )
+    }
+
+    if (showScanCasePicker) {
+        ScanCasePickerDialog(
+            cases = state.cases,
+            onDismiss = { showScanCasePicker = false },
+            onSelectCaseAndSource = { targetCaseId, source ->
+                showScanCasePicker = false
+                selectedScanCaseId = targetCaseId
+                when (source) {
+                    ScanUploadSource.CAMERA -> {
+                        runCatching {
+                            val (uri, _) = PdfScannerHelper.createTempCameraUri(context)
+                            pendingScanUri = uri
+                            quickCameraLauncher.launch(uri)
+                        }.onFailure {
+                            quickPhotoLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                    }
+                    ScanUploadSource.IMAGES -> {
+                        quickPhotoLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    }
+                    ScanUploadSource.PDF_FILES -> {
+                        quickPdfLauncher.launch(arrayOf("application/pdf"))
+                    }
+                }
             },
         )
     }

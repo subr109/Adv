@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,15 +21,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Balance
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +38,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,64 +52,41 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.example.R
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
+import com.example.core.util.AppUpdateInfo
 
 @Composable
 fun OnboardingScreen(
     currentLanguage: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
-    onComplete: (
-        fullName: String,
-        phoneOrEmail: String,
-        barEnrollment: String,
-        primaryCourt: String,
-        practiceAreas: String,
-        chamberName: String,
-        signatureUri: Uri?,
-        pin: String?,
-        dpdpAccepted: Boolean,
-    ) -> Unit,
+    isGoogleDriveSyncing: Boolean = false,
+    googleDriveStatusMessage: String = "",
+    isUpdateReLogin: Boolean = false,
+    savedAccountEmail: String = "",
+    onLoginWithGoogle: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
-    var fullName by remember { mutableStateOf("") }
-    var phoneOrEmail by remember { mutableStateOf("") }
-    var otpSent by remember { mutableStateOf(false) }
-    var otpInput by remember { mutableStateOf("") }
-    var otpVerified by remember { mutableStateOf(false) }
-    var barEnrollment by remember { mutableStateOf("") }
-    var primaryCourt by remember { mutableStateOf("") }
-    var practiceAreas by remember { mutableStateOf("Civil, Criminal, NI Act 138") }
-    var chamberName by remember { mutableStateOf("") }
-    var signatureUri by remember { mutableStateOf<Uri?>(null) }
-    var pin by remember { mutableStateOf("") }
-    var dpdpAccepted by remember { mutableStateOf(false) }
-    var otpError by remember { mutableStateOf<String?>(null) }
-
-    val signaturePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) signatureUri = uri
-    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopCenter,
+        contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
-                .widthIn(max = 600.dp)
+                .widthIn(max = 520.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Language selector at the top for immediate Bangla/English/Hindi onboarding
+            // Language selector at the top
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -137,6 +111,7 @@ fun OnboardingScreen(
                             selected = currentLanguage == lang,
                             onClick = { onLanguageChange(lang) },
                             label = { Text(lang.nativeName) },
+                            modifier = Modifier.testTag("login_lang_${lang.code}"),
                         )
                     }
                 }
@@ -144,243 +119,165 @@ fun OnboardingScreen(
 
             Image(
                 painter = painterResource(id = R.drawable.img_chamber_banner_1797530396911),
-                contentDescription = strings.welcomeTitle,
+                contentDescription = strings.appName,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(150.dp)
-                    .clip(RoundedCornerShape(16.dp)),
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(20.dp)),
                 contentScale = ContentScale.Crop,
             )
 
-            Text(
-                text = strings.welcomeTitle,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = strings.welcomeSubtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            // Step 1: Mobile OTP / Email verification
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+            // Post-update re-login banner
+            if (isUpdateReLogin) {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("update_relogin_banner"),
                 ) {
-                    OutlinedTextField(
-                        value = fullName,
-                        onValueChange = { fullName = it },
-                        label = { Text(strings.fullNameLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("onboarding_name_input"),
-                    )
-                    OutlinedTextField(
-                        value = phoneOrEmail,
-                        onValueChange = { phoneOrEmail = it },
-                        label = { Text(strings.phoneOrEmailLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("onboarding_contact_input"),
-                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        OutlinedTextField(
-                            value = otpInput,
-                            onValueChange = { if (it.length <= 6) otpInput = it },
-                            label = { Text(strings.otpLabel) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(1f).testTag("onboarding_otp_input"),
+                        Icon(
+                            imageVector = Icons.Filled.NewReleases,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.size(22.dp),
                         )
-                        Button(
-                            onClick = {
-                                if (phoneOrEmail.isNotBlank()) {
-                                    otpSent = true
-                                    otpInput = "123456"
-                                    otpVerified = true
-                                    otpError = null
-                                }
-                            },
-                            modifier = Modifier.testTag("send_otp_button"),
-                        ) {
-                            Text(if (otpVerified) "Verified" else strings.sendOtp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Updated to v${AppUpdateInfo.currentVersionName}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            Text(
+                                text = "Please log in again to open the updated app. All your saved cases, details, notes, and PDFs remain completely intact.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
                         }
-                    }
-                    if (otpSent && !otpVerified) {
-                        TextButton(onClick = {
-                            if (otpInput == "123456" || otpInput.length == 6) {
-                                otpVerified = true
-                                otpError = null
-                            } else {
-                                otpError = "Enter 6-digit OTP (123456 for demo)"
-                            }
-                        }) {
-                            Text("Verify OTP")
-                        }
-                    }
-                    if (otpError != null) {
-                        Text(otpError!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
 
-            // Step 2: Advocate Profile & Signature
+            // Main Advocate Login Card
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    OutlinedTextField(
-                        value = barEnrollment,
-                        onValueChange = { barEnrollment = it },
-                        label = { Text(strings.barEnrollmentLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("onboarding_bar_input"),
+                    Text(
+                        text = if (isUpdateReLogin) "Welcome Back" else "Advocate Login",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
                     )
-                    OutlinedTextField(
-                        value = primaryCourt,
-                        onValueChange = { primaryCourt = it },
-                        label = { Text(strings.primaryCourtLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().testTag("onboarding_court_input"),
-                    )
-                    OutlinedTextField(
-                        value = practiceAreas,
-                        onValueChange = { practiceAreas = it },
-                        label = { Text(strings.practiceAreasLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = chamberName,
-                        onValueChange = { chamberName = it },
-                        label = { Text(strings.chamberNameLabel) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                    Text(
+                        text = if (savedAccountEmail.isNotBlank()) {
+                            "Log in with $savedAccountEmail to access your chamber cases, diary, notes, and PDFs."
+                        } else {
+                            "Log in with your Google account to access your private AdvocateDesk chamber synced automatically on Google Drive."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Spacer(Modifier.height(4.dp))
+
+                    Button(
+                        onClick = onLoginWithGoogle,
+                        enabled = !isGoogleDriveSyncing,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .testTag("login_with_google_btn"),
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                signaturePicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            },
-                            modifier = Modifier.testTag("pick_signature_button"),
-                        ) {
-                            Icon(Icons.Filled.Draw, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (signatureUri != null) strings.signatureCaptured else strings.addSignature)
-                        }
-                        if (signatureUri != null) {
-                            AsyncImage(
-                                model = signatureUri,
-                                contentDescription = strings.signatureCaptured,
-                                modifier = Modifier
-                                    .size(56.dp, 36.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
-                                contentScale = ContentScale.Fit,
+                        if (isGoogleDriveSyncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Logging in...")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Login,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Login with Google",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                     }
 
-                    OutlinedTextField(
-                        value = pin,
-                        onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) pin = it },
-                        label = { Text(strings.setAppLockPin) },
-                        placeholder = { Text(strings.pinHint) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth().testTag("onboarding_pin_input"),
-                    )
+                    if (googleDriveStatusMessage.isNotBlank()) {
+                        Text(
+                            text = googleDriveStatusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
 
-            // DPDP Act 2023 Explicit Consent Card
+            // Compact privacy & cloud server info footer
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(14.dp)) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            Icons.Filled.Shield,
+                            imageVector = Icons.Filled.CloudDone,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = strings.dpdpConsentTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = strings.dpdpConsentBody,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = dpdpAccepted,
-                            onCheckedChange = { dpdpAccepted = it },
-                            modifier = Modifier.testTag("dpdp_consent_checkbox"),
-                        )
-                        Text(
-                            text = strings.dpdpConsentAccept,
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Private Google Drive Cloud Server",
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Shield,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "All cases, notes, and PDFs stay private to your Google account and remain preserved across app updates and phone changes.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                 }
             }
-
-            val canSubmit = fullName.isNotBlank() && dpdpAccepted && (pin.isEmpty() || pin.length == 4)
-            Button(
-                onClick = {
-                    onComplete(
-                        fullName.trim(),
-                        phoneOrEmail.trim(),
-                        barEnrollment.trim(),
-                        primaryCourt.trim(),
-                        practiceAreas.trim(),
-                        chamberName.trim(),
-                        signatureUri,
-                        pin.takeIf { it.length == 4 },
-                        dpdpAccepted,
-                    )
-                },
-                enabled = canSubmit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .testTag("complete_onboarding_button"),
-            ) {
-                Icon(Icons.Filled.CheckCircle, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(strings.verifyAndContinue)
-            }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

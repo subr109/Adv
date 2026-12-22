@@ -180,6 +180,9 @@ interface TaskAndReminderDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTask(task: TaskEntity)
 
+    @Query("DELETE FROM tasks WHERE chamber_id = :chamberId AND due_date != '' AND due_date < :todayIso")
+    suspend fun deleteExpiredTasks(chamberId: String, todayIso: String): Int
+
     @Query("SELECT * FROM reminders WHERE chamber_id = :chamberId AND deleted_at IS NULL ORDER BY trigger_at_millis ASC")
     fun observeReminders(chamberId: String): Flow<List<ReminderEntity>>
 
