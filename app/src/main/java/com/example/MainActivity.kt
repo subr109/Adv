@@ -239,12 +239,10 @@ class MainActivity : ComponentActivity() {
                 coroutineScope.launch {
                     val activity = this@MainActivity.findActivity() ?: this@MainActivity
                     val credentialManager = CredentialManager.create(activity)
-                    val serverClientId = runCatching {
-                        getString(R.string.default_web_client_id)
-                    }.getOrDefault("")
+                    val serverClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
 
                     if (serverClientId.isBlank()) {
-                        viewModel.setDriveError("Google OAuth client ID is missing. Rebuild with app/google-services.json.")
+                        viewModel.setDriveError("Google OAuth client ID is missing in firebase-applet-config.json.")
                         return@launch
                     }
 

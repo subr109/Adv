@@ -19,6 +19,20 @@ android {
     versionCode = 2
     versionName = "1.1"
 
+    val firebaseConfigFile = rootProject.file("firebase-applet-config.json")
+    val googleWebClientId = if (firebaseConfigFile.exists()) {
+      Regex("\"oAuthClientId\"\\s*:\\s*\"([^\"]*)\"")
+        .find(firebaseConfigFile.readText())
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.replace("\\", "")
+        ?.replace("\"", "")
+        .orEmpty()
+    } else {
+      ""
+    }
+    buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
