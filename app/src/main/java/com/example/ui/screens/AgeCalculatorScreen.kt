@@ -581,5 +581,4 @@ private fun SummaryStatTile(
 private fun formatInputDate(date: AppDate): String =
     String.format(Locale.US, "%02d/%02d/%04d", date.dayOfMonth, date.month, date.year)
 
-private fun formatDisplayDate(date: AppDate): String =
-    SimpleDateFormat("dd MMM yyyy", Locale.ENGLISH).format(date.toCalendar().time)
+private fun formatDisplayDate(date: AppDate): String = date.toDisplayString()

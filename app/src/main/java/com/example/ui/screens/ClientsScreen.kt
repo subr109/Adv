@@ -194,7 +194,7 @@ fun ClientsScreen(
                                                     cs.caseNumber,
                                                     cs.caseYear,
                                                 ).ifBlank { cs.cnr }
-                                                Text("$ref • Next: ${cs.nextHearingDate}", style = MaterialTheme.typography.bodySmall)
+                                                Text("$ref • Next: ${com.example.core.util.AppDate.formatIsoToDisplay(cs.nextHearingDate)}", style = MaterialTheme.typography.bodySmall)
                                             }
                                         }
                                     }

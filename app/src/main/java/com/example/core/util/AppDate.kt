@@ -24,6 +24,12 @@ data class AppDate(
 
     fun toIsoString(): String = String.format(Locale.US, "%04d-%02d-%02d", year, month, dayOfMonth)
 
+    /** User-facing date format (dd/MM/yyyy). */
+    fun toDisplayString(): String = String.format(Locale.US, "%02d/%02d/%04d", dayOfMonth, month, year)
+
+    /** Compact day/month label (dd/MM). */
+    fun toShortDayMonth(): String = String.format(Locale.US, "%02d/%02d", dayOfMonth, month)
+
     fun toYearMonthKey(): String = String.format(Locale.US, "%04d-%02d", year, month)
 
     fun toCalendar(): Calendar = Calendar.getInstance().apply {
@@ -79,6 +85,8 @@ data class AppDate(
 
     companion object {
         private val ISO_REGEX = Regex("""^(\d{4})-(\d{2})-(\d{2})$""")
+        private val FLEX_ISO_REGEX = Regex("""^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})$""")
+        private val FLEX_DMY_REGEX = Regex("""^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})$""")
 
         fun today(): AppDate = fromCalendar(Calendar.getInstance())
 
@@ -110,5 +118,34 @@ data class AppDate(
             val d = match.groupValues[3].toIntOrNull() ?: return null
             return of(y, m, d)
         }
+
+        /** Parses either dd/MM/yyyy (preferred) or YYYY-MM-DD (legacy/internal). */
+        fun parseFlexible(raw: String): AppDate? {
+            val text = raw.trim()
+            if (text.isEmpty()) return null
+            FLEX_DMY_REGEX.matchEntire(text)?.let { match ->
+                val d = match.groupValues[1].toIntOrNull() ?: return null
+                val m = match.groupValues[2].toIntOrNull() ?: return null
+                val y = match.groupValues[3].toIntOrNull() ?: return null
+                return of(y, m, d)
+            }
+            FLEX_ISO_REGEX.matchEntire(text)?.let { match ->
+                val y = match.groupValues[1].toIntOrNull() ?: return null
+                val m = match.groupValues[2].toIntOrNull() ?: return null
+                val d = match.groupValues[3].toIntOrNull() ?: return null
+                return of(y, m, d)
+            }
+            return null
+        }
+
+        /** Formats any ISO or dd/MM/yyyy string for UI display as dd/MM/yyyy. */
+        fun formatIsoToDisplay(raw: String): String {
+            val text = raw.trim()
+            if (text.isEmpty()) return ""
+            return parseFlexible(text)?.toDisplayString() ?: text
+        }
+
+        /** Converts user input (dd/MM/yyyy or YYYY-MM-DD) to internal ISO YYYY-MM-DD. */
+        fun parseDisplayToIso(raw: String): String? = parseFlexible(raw)?.toIsoString()
     }
 }

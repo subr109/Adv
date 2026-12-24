@@ -280,7 +280,7 @@ fun SettingsScreen(
                         )
                         val syncTimeText = remember(settings.lastDriveSyncMillis) {
                             if (settings.lastDriveSyncMillis > 0L) {
-                                val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                                val fmt = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US)
                                 "Last synced: ${fmt.format(Date(settings.lastDriveSyncMillis))}"
                             } else {
                                 "Ready to sync automatically"

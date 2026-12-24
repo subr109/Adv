@@ -82,9 +82,9 @@ fun AddNextHearingDialog(
 
     var nextDate by remember {
         mutableStateOf(
-            (AppDate.parseIso(caseEntity.nextHearingDate)?.let { currentNext ->
+            (AppDate.parseFlexible(caseEntity.nextHearingDate)?.let { currentNext ->
                 if (currentNext > today) currentNext.plusDays(14) else today.plusDays(7)
-            } ?: today.plusDays(7)).toIsoString()
+            } ?: today.plusDays(7)).toDisplayString()
         )
     }
     var selectedTimeMins by remember { mutableIntStateOf(10 * 60 + 30) }
@@ -110,9 +110,10 @@ fun AddNextHearingDialog(
         courtRoom.trim()
     }
 
-    val isDateValid = remember(nextDate) {
-        AppDate.parseIso(nextDate.trim()) != null
+    val parsedNextDate = remember(nextDate) {
+        AppDate.parseFlexible(nextDate.trim())
     }
+    val isDateValid = parsedNextDate != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -127,7 +128,7 @@ fun AddNextHearingDialog(
             ) {
                 if (caseEntity.nextHearingDate.isNotBlank()) {
                     Text(
-                        text = "Current date: ${caseEntity.nextHearingDate}",
+                        text = "Current date: ${AppDate.formatIsoToDisplay(caseEntity.nextHearingDate)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -137,20 +138,21 @@ fun AddNextHearingDialog(
                     value = nextDate,
                     onValueChange = { nextDate = it },
                     label = { Text(strings.nextHearingDateLabel) },
+                    placeholder = { Text("DD/MM/YYYY") },
                     singleLine = true,
                     isError = nextDate.isNotBlank() && !isDateValid,
                     supportingText = if (nextDate.isNotBlank() && !isDateValid) {
-                        { Text("Use YYYY-MM-DD format") }
+                        { Text("Use DD/MM/YYYY format") }
                     } else null,
                     trailingIcon = {
                         IconButton(
                             onClick = {
-                                val seed = AppDate.parseIso(nextDate.trim()) ?: today
+                                val seed = parsedNextDate ?: today
                                 DatePickerDialog(
                                     context,
                                     { _, year, month, day ->
                                         AppDate.of(year, month + 1, day)?.let { picked ->
-                                            nextDate = picked.toIsoString()
+                                            nextDate = picked.toDisplayString()
                                         }
                                     },
                                     seed.year,
@@ -175,8 +177,8 @@ fun AddNextHearingDialog(
                     )
                     items(quickDates) { (label, date) ->
                         FilterChip(
-                            selected = nextDate.trim() == date.toString(),
-                            onClick = { nextDate = date.toString() },
+                            selected = parsedNextDate == date,
+                            onClick = { nextDate = date.toDisplayString() },
                             label = { Text(label) },
                         )
                     }
@@ -295,8 +297,9 @@ fun AddNextHearingDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    val iso = parsedNextDate?.toIsoString() ?: return@Button
                     onConfirm(
-                        nextDate.trim(),
+                        iso,
                         selectedTimeMins,
                         caseEntity.courtName,
                         resolvedCourtRoom,

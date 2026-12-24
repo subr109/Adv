@@ -254,7 +254,7 @@ fun DiaryScreen(
 
     noteTargetHearing?.let { h ->
         AddNoteDialog(
-            initialTitle = "Hearing ${h.hearingDate}",
+            initialTitle = "Hearing ${AppDate.formatIsoToDisplay(h.hearingDate)}",
             onDismiss = { noteTargetHearing = null },
             onSave = { title, content, pinned ->
                 h.caseId?.let { cid -> onAddHearingNote(cid, h.id, title, content, pinned) }

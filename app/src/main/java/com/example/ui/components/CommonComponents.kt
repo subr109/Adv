@@ -254,11 +254,12 @@ fun AddAppointmentDialog(
 ) {
     val strings = LocalAppStrings.current
     var title by remember { mutableStateOf("") }
-    var date by remember { mutableStateOf(defaultDate) }
+    var date by remember { mutableStateOf(AppDate.formatIsoToDisplay(defaultDate)) }
     var hour by remember { mutableIntStateOf(16) }
     var location by remember { mutableStateOf("Chamber Conference") }
     var notes by remember { mutableStateOf("") }
-    val isDateValid = remember(date) { AppDate.parseIso(date.trim()) != null }
+    val parsedDate = remember(date) { AppDate.parseFlexible(date.trim()) }
+    val isDateValid = parsedDate != null
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -278,11 +279,12 @@ fun AddAppointmentDialog(
                 OutlinedTextField(
                     value = date,
                     onValueChange = { date = it },
-                    label = { Text("Date (YYYY-MM-DD)") },
+                    label = { Text("Date (DD/MM/YYYY)") },
+                    placeholder = { Text("DD/MM/YYYY") },
                     singleLine = true,
                     isError = date.isNotBlank() && !isDateValid,
                     supportingText = if (date.isNotBlank() && !isDateValid) {
-                        { Text("Use YYYY-MM-DD format") }
+                        { Text("Use DD/MM/YYYY format") }
                     } else null,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -312,7 +314,7 @@ fun AddAppointmentDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (title.isNotBlank() && isDateValid) onSave(title.trim(), date.trim(), hour * 60, location.trim(), notes.trim()) },
+                onClick = { if (title.isNotBlank() && parsedDate != null) onSave(title.trim(), parsedDate.toIsoString(), hour * 60, location.trim(), notes.trim()) },
                 enabled = title.isNotBlank() && isDateValid,
                 modifier = Modifier.testTag("save_appointment_button"),
             ) {

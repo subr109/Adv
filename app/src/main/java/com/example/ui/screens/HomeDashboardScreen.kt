@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DocumentScanner
@@ -91,6 +92,7 @@ fun HomeDashboardScreen(
     onAddTask: (title: String, dueDate: String) -> Unit = { _, _ -> },
     onOpenBengaliCalendar: () -> Unit = {},
     onOpenAgeCalculator: () -> Unit = {},
+    onOpenLibrary: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -344,12 +346,60 @@ fun HomeDashboardScreen(
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            ElevatedCard(
+                onClick = onOpenLibrary,
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_advocate_library_card"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Balance,
+                            contentDescription = "Advocate Library",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(10.dp).size(24.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Advocate Library • আইনজীবী লাইব্রেরি",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "BNS/BNSS/BSA ↔ IPC/CrPC • Books • Vakalatnama • Notary • সংবিধান • Audio",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
 
         // Today's Hearings
         item {
             SectionHeader(
-                title = "${strings.todayHearings} ($today)",
+                title = "${strings.todayHearings} (${todayDate.toDisplayString()})",
                 actionLabel = strings.navDiary,
                 onAction = onOpenDiary,
             )
@@ -416,7 +466,7 @@ fun HomeDashboardScreen(
                                 textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
                             )
                             Text(
-                                text = "Date: ${task.dueDate.ifBlank { today }}",
+                                text = "Date: ${AppDate.formatIsoToDisplay(task.dueDate.ifBlank { today })}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (task.dueDate == today) {
                                     MaterialTheme.colorScheme.primary
@@ -435,8 +485,8 @@ fun HomeDashboardScreen(
 
     if (showAddTaskDialog) {
         var taskTitle by remember { mutableStateOf("") }
-        var taskDate by remember { mutableStateOf(today) }
-        val parsedDate = remember(taskDate) { AppDate.parseIso(taskDate.trim()) }
+        var taskDate by remember { mutableStateOf(todayDate.toDisplayString()) }
+        val parsedDate = remember(taskDate) { AppDate.parseFlexible(taskDate.trim()) }
         val isDateValid = parsedDate != null && parsedDate >= todayDate
 
         AlertDialog(
@@ -454,13 +504,14 @@ fun HomeDashboardScreen(
                     OutlinedTextField(
                         value = taskDate,
                         onValueChange = { taskDate = it },
-                        label = { Text("Task Date (YYYY-MM-DD)") },
+                        label = { Text("Task Date (DD/MM/YYYY)") },
+                        placeholder = { Text("DD/MM/YYYY") },
                         singleLine = true,
                         isError = taskDate.isNotBlank() && !isDateValid,
                         supportingText = {
                             Text(
                                 if (taskDate.isNotBlank() && !isDateValid) {
-                                    "Choose today or a future date (YYYY-MM-DD)"
+                                    "Choose today or a future date (DD/MM/YYYY)"
                                 } else {
                                     "Task auto-deletes after this date passes."
                                 }
@@ -474,7 +525,7 @@ fun HomeDashboardScreen(
                                         context,
                                         { _, year, month, day ->
                                             AppDate.of(year, month + 1, day)?.let { picked ->
-                                                taskDate = picked.toIsoString()
+                                                taskDate = picked.toDisplayString()
                                             }
                                         },
                                         seed.year,
@@ -499,8 +550,8 @@ fun HomeDashboardScreen(
                         )
                         items(quickDates) { (label, date) ->
                             FilterChip(
-                                selected = taskDate.trim() == date.toIsoString(),
-                                onClick = { taskDate = date.toIsoString() },
+                                selected = parsedDate == date,
+                                onClick = { taskDate = date.toDisplayString() },
                                 label = { Text(label) },
                             )
                         }
@@ -611,7 +662,8 @@ fun HearingCardItem(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = hearing.hearingDate.takeLast(5),
+                        text = AppDate.parseFlexible(hearing.hearingDate)?.toShortDayMonth()
+                            ?: hearing.hearingDate.takeLast(5),
                         style = MaterialTheme.typography.labelSmall,
                     )
                 }

@@ -326,7 +326,7 @@ fun CaseDetailScreen(
                         )
                     }
                     item { InfoRow("Judge", caseEntity.judgeName.ifBlank { "-" }) }
-                    item { InfoRow("Next Hearing", caseEntity.nextHearingDate.ifBlank { "Not Scheduled" }) }
+                    item { InfoRow("Next Hearing", caseEntity.nextHearingDate.takeIf { it.isNotBlank() }?.let { com.example.core.util.AppDate.formatIsoToDisplay(it) } ?: "Not Scheduled") }
                     item { InfoRow("Stage / Purpose", caseEntity.stage.ifBlank { "-" }) }
                     item { InfoRow("Acts & Sections", caseEntity.acts.ifBlank { "-" }) }
                     item { InfoRow("Tags", caseEntity.tags.ifBlank { "-" }) }
@@ -393,7 +393,7 @@ fun CaseDetailScreen(
                         items(hearings, key = { it.id }) { h ->
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(h.hearingDate, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(com.example.core.util.AppDate.formatIsoToDisplay(h.hearingDate), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text(
                                         listOf(h.courtName, h.courtNumber, h.purpose).filter { it.isNotBlank() }.joinToString(" • "),
                                         style = MaterialTheme.typography.bodyMedium,
@@ -407,7 +407,7 @@ fun CaseDetailScreen(
                                     }
                                     if (h.nextDateSet.isNotBlank()) {
                                         Text(
-                                            "Next date given: ${h.nextDateSet}",
+                                            "Next date given: ${com.example.core.util.AppDate.formatIsoToDisplay(h.nextDateSet)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,
                                             fontWeight = FontWeight.SemiBold,
@@ -430,7 +430,7 @@ fun CaseDetailScreen(
                         items(orders, key = { it.id }) { o ->
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("${o.orderDate} • ${o.orderType}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text("${com.example.core.util.AppDate.formatIsoToDisplay(o.orderDate)} • ${o.orderType}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     Text(o.summaryText, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }

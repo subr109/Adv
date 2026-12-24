@@ -140,7 +140,8 @@ private class AddCaseFormHolder(
     var secondaryMobile by mutableStateOf(existingCase?.secondaryMobile.orEmpty())
     var judgeName by mutableStateOf(existingCase?.judgeName.orEmpty())
     var nextHearingDate by mutableStateOf(
-        existingCase?.nextHearingDate ?: AppDate.today().plusDays(7).toIsoString()
+        existingCase?.nextHearingDate?.takeIf { it.isNotBlank() }?.let { AppDate.formatIsoToDisplay(it) }
+            ?: AppDate.today().plusDays(7).toDisplayString()
     )
     var stage by mutableStateOf(existingCase?.stage.orEmpty())
     var acts by mutableStateOf(existingCase?.acts.orEmpty())
@@ -272,8 +273,8 @@ private class AddCaseFormHolder(
             resolvedDistrict.isBlank() -> "Please select or enter a District."
             resolvedCourt.isBlank() -> "Please select or enter a Court."
             resolvedCaseType.isBlank() -> "Please choose a Case Type."
-            nextHearingDate.isNotBlank() && AppDate.parseIso(nextHearingDate.trim()) == null ->
-                "Please enter Next Hearing Date in YYYY-MM-DD format."
+            nextHearingDate.isNotBlank() && AppDate.parseFlexible(nextHearingDate.trim()) == null ->
+                "Please enter Next Hearing Date in DD/MM/YYYY format."
             else -> null
         }
         return Triple(cleanPet, cleanRes, error)
@@ -469,7 +470,7 @@ fun AddCaseScreen(
                             form.resolvedCourt, form.policeCaseNumber.trim(), form.resolvedCaseType,
                             form.caseNumber.trim(), form.selectedYear, form.primaryMobile.trim(),
                             form.secondaryMobile.trim(), form.resolvedCourtNumber, form.judgeName.trim(),
-                            form.nextHearingDate.trim(), form.stage.trim(), form.acts.trim(),
+                            AppDate.parseDisplayToIso(form.nextHearingDate.trim()).orEmpty(), form.stage.trim(), form.acts.trim(),
                             form.tags.trim(), form.status, form.selectedClientId,
                             form.attachedPdfs.toList(), form.isStateMode,
                         )

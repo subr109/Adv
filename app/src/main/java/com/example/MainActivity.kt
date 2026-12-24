@@ -74,6 +74,7 @@ import com.example.ui.components.AddNoteDialog
 import com.example.ui.components.ScanCasePickerDialog
 import com.example.ui.components.ScanUploadSource
 import com.example.ui.components.WhatsNewDialog
+import com.example.domain.library.DraftCategory
 import com.example.ui.screens.AddCaseScreen
 import com.example.ui.screens.AgeCalculatorScreen
 import com.example.ui.screens.AppLockScreen
@@ -85,6 +86,11 @@ import com.example.ui.screens.DiaryScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.library.AdvocateLibraryHubScreen
+import com.example.ui.screens.library.ConstitutionScreen
+import com.example.ui.screens.library.DraftBuilderScreen
+import com.example.ui.screens.library.LawBooksScreen
+import com.example.ui.screens.library.LawCodeLibraryScreen
 import com.example.ui.theme.AdvocateDeskTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.credentials.CredentialManager
@@ -110,6 +116,12 @@ private sealed class AppSubRoute {
     data object AddCase : AppSubRoute()
     data object BengaliCalendar : AppSubRoute()
     data object AgeCalculator : AppSubRoute()
+    data object AdvocateLibrary : AppSubRoute()
+    data object LibraryNewLaws : AppSubRoute()
+    data object LibraryBooks : AppSubRoute()
+    data object LibraryVakalatnama : AppSubRoute()
+    data object LibraryNotary : AppSubRoute()
+    data object LibraryConstitution : AppSubRoute()
     data class CaseDetail(val caseId: String) : AppSubRoute()
     data class EditCase(val caseId: String) : AppSubRoute()
 }
@@ -512,6 +524,11 @@ private fun AdvocateDeskMainShell(
         BackHandler {
             subRoute = when (val current = subRoute) {
                 is AppSubRoute.EditCase -> AppSubRoute.CaseDetail(current.caseId)
+                AppSubRoute.LibraryNewLaws,
+                AppSubRoute.LibraryBooks,
+                AppSubRoute.LibraryVakalatnama,
+                AppSubRoute.LibraryNotary,
+                AppSubRoute.LibraryConstitution -> AppSubRoute.AdvocateLibrary
                 else -> AppSubRoute.None
             }
         }
@@ -656,6 +673,63 @@ private fun AdvocateDeskMainShell(
                     onBack = { subRoute = AppSubRoute.None },
                 )
             }
+            AppSubRoute.AdvocateLibrary -> {
+                AdvocateLibraryHubScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.None },
+                    onOpenNewLaws = { subRoute = AppSubRoute.LibraryNewLaws },
+                    onOpenBooks = { subRoute = AppSubRoute.LibraryBooks },
+                    onOpenVakalatnama = { subRoute = AppSubRoute.LibraryVakalatnama },
+                    onOpenNotary = { subRoute = AppSubRoute.LibraryNotary },
+                    onOpenConstitution = { subRoute = AppSubRoute.LibraryConstitution },
+                )
+            }
+            AppSubRoute.LibraryNewLaws -> {
+                LawCodeLibraryScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryBooks -> {
+                LawBooksScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryVakalatnama -> {
+                DraftBuilderScreen(
+                    category = DraftCategory.VAKALATNAMA,
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    advocateName = state.currentUser?.fullName.orEmpty(),
+                    barEnrollmentNo = state.currentUser?.barEnrollmentNo.orEmpty(),
+                    chamberName = state.chamber?.name.orEmpty(),
+                    primaryCourt = state.currentUser?.primaryCourt.orEmpty(),
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryNotary -> {
+                DraftBuilderScreen(
+                    category = DraftCategory.NOTARY,
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    advocateName = state.currentUser?.fullName.orEmpty(),
+                    barEnrollmentNo = state.currentUser?.barEnrollmentNo.orEmpty(),
+                    chamberName = state.chamber?.name.orEmpty(),
+                    primaryCourt = state.currentUser?.primaryCourt.orEmpty(),
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryConstitution -> {
+                ConstitutionScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
             AppSubRoute.None -> Unit
         }
         return
@@ -738,6 +812,7 @@ private fun AdvocateDeskMainShell(
                             onAddTask = { title, dueDate -> viewModel.addQuickTask(null, title, dueDate) },
                             onOpenBengaliCalendar = { subRoute = AppSubRoute.BengaliCalendar },
                             onOpenAgeCalculator = { subRoute = AppSubRoute.AgeCalculator },
+                            onOpenLibrary = { subRoute = AppSubRoute.AdvocateLibrary },
                         )
                         MainTab.CASES -> CasesListScreen(
                             cases = state.cases,

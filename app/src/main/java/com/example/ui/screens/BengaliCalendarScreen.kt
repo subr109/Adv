@@ -363,8 +363,7 @@ fun BengaliCalendarScreen(
 
                     if (parsedSearchDate != null) {
                         Spacer(Modifier.height(8.dp))
-                        val formattedTarget = SimpleDateFormat("EEE, dd MMM yyyy", Locale.ENGLISH)
-                            .format(parsedSearchDate.toCalendar().time)
+                        val formattedTarget = "${SimpleDateFormat("EEE", Locale.ENGLISH).format(parsedSearchDate.toCalendar().time)}, ${parsedSearchDate.toDisplayString()}"
                         val bTarget = BengaliCalendarEngine.toBengaliDate(parsedSearchDate)
                         Button(
                             onClick = {
@@ -722,8 +721,7 @@ fun BengaliCalendarScreen(
 
                 // 7. Selected Day Details Card
                 item {
-                    val fullEnglishDate = SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.ENGLISH)
-                        .format(selectedDetails.englishDate.toCalendar().time)
+                    val fullEnglishDate = "${SimpleDateFormat("EEEE", Locale.ENGLISH).format(selectedDetails.englishDate.toCalendar().time)}, ${selectedDetails.englishDate.toDisplayString()}"
                     val tithi = selectedDetails.tithi
 
                     Card(
@@ -927,9 +925,7 @@ private fun EventRowItem(
 ) {
     val typeColor = eventTypeColor(event.type)
     val bDate = remember(event.date) { BengaliCalendarEngine.toBengaliDate(event.date) }
-    val enShort = remember(event.date) {
-        SimpleDateFormat("dd MMM", Locale.ENGLISH).format(event.date.toCalendar().time)
-    }
+    val enShort = remember(event.date) { event.date.toShortDayMonth() }
 
     Row(
         modifier = Modifier

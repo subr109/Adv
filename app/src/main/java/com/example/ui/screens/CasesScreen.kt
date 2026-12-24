@@ -284,7 +284,7 @@ private fun CaseCardRow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (caseEntity.nextHearingDate.isNotBlank()) "Next: ${caseEntity.nextHearingDate}" else "Date not set",
+                    text = if (caseEntity.nextHearingDate.isNotBlank()) "Next: ${com.example.core.util.AppDate.formatIsoToDisplay(caseEntity.nextHearingDate)}" else "Date not set",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,

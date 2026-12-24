@@ -163,6 +163,7 @@ internal fun HearingDetailsSection(
                 value = nextHearingDate,
                 onValueChange = onNextHearingDateChange,
                 label = { Text(strings.nextHearingDateLabel) },
+                placeholder = { Text("DD/MM/YYYY") },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )

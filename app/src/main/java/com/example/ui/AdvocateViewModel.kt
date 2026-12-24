@@ -1332,10 +1332,10 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun addQuickTask(caseId: String?, title: String, dueDate: String = AppDate.today().toIsoString()) {
-        val parsed = AppDate.parseIso(dueDate.trim())
+        val parsed = AppDate.parseFlexible(dueDate.trim())
         val today = AppDate.today()
         if (parsed == null) {
-            showMessage("Please select a valid date (YYYY-MM-DD).")
+            showMessage("Please select a valid date (DD/MM/YYYY).")
             return
         }
         if (parsed < today) {
@@ -1357,7 +1357,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                     updatedAt = now,
                 )
             )
-            showMessage("Task scheduled for ${parsed.toIsoString()}")
+            showMessage("Task scheduled for ${parsed.toDisplayString()}")
             scheduleAutoDriveSync()
         }
     }
