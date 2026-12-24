@@ -59,7 +59,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
-import com.example.R
+import com.example.BuildConfig
 import com.example.core.util.AppDate
 import com.example.data.repository.CriminalLawCsvParser
 import com.example.data.repository.CriminalLawRepository
@@ -191,7 +191,19 @@ fun CriminalAdminPanelView(
             isBusy = true
             try {
                 val activity = context.findActivity() ?: throw IllegalStateException("Activity context unavailable.")
-                val webClientId = context.getString(R.string.default_web_client_id)
+                val webClientIdRes = context.resources.getIdentifier(
+                    "default_web_client_id",
+                    "string",
+                    context.packageName,
+                )
+                val webClientId = if (webClientIdRes != 0) {
+                    context.getString(webClientIdRes)
+                } else {
+                    BuildConfig.GOOGLE_WEB_CLIENT_ID
+                }
+                if (webClientId.isBlank()) {
+                    throw IllegalStateException("Google OAuth client ID is not configured in this build.")
+                }
                 val option = GetSignInWithGoogleOption.Builder(webClientId).build()
                 val req = GetCredentialRequest.Builder().addCredentialOption(option).build()
                 val credResp = CredentialManager.create(activity).getCredential(activity, req)
