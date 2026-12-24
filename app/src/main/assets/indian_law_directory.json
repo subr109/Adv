@@ -1,0 +1,589 @@
+{
+  "schemaVersion": "1.0",
+  "title": "Indian Law & Legal Code Directory",
+  "updatedAt": "24/12/2026",
+  "entries": [
+    {
+      "id": "bns_103",
+      "actCode": "BNS",
+      "actName": { "en": "Bharatiya Nyaya Sanhita, 2023", "bn": "ভারতীয় ন্যায় সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter VI — Of Offences Affecting the Human Body", "bn": "অধ্যায় ৬ — মানবদেহ সংক্রান্ত অপরাধ" },
+      "number": "103",
+      "kind": "Section",
+      "category": "Offences Against Body",
+      "title": { "en": "Punishment for murder", "bn": "হত্যার শাস্তি ও গণপিটুনি (মব লিঞ্চিং)" },
+      "exactText": {
+        "en": "(1) Whoever commits murder shall be punished with death or imprisonment for life, and shall also be liable to fine. (2) When a group of five or more persons acting in concert commits murder on the ground of race, caste or community, sex, place of birth, language, personal belief or any other similar ground each member of such group shall be punished with death or with imprisonment for life, and shall also be liable to fine.",
+        "bn": "(১) যে ব্যক্তি হত্যা করে, সে মৃত্যুদণ্ড বা যাবজ্জীবন কারাদণ্ডে দণ্ডিত হইবে এবং জরিমানাতেও দণ্ডনীয় হইবে। (২) যখন পাঁচ বা ততোধিক ব্যক্তির একটি দল জাতি, বর্ণ, সম্প্রদায়, লিঙ্গ, জন্মস্থান, ভাষা, ব্যক্তিগত বিশ্বাস বা অনুরূপ কোনো কারণে একত্রিত হইয়া হত্যা করে, তখন উক্ত দলের প্রত্যেক সদস্য মৃত্যুদণ্ড বা যাবজ্জীবন কারাদণ্ড ও জরিমানায় দণ্ডনীয় হইবে।"
+      },
+      "simpleExplanation": {
+        "en": "Murder is punished with death (only in rarest of rare cases) or life imprisonment plus fine. Sub-section (2) is new in BNS and creates strict equal punishment for mob lynching committed by 5 or more persons.",
+        "bn": "খুন করলে সর্বোচ্চ শাস্তি মৃত্যুদণ্ড (বিরলতম মামলায়) অথবা যাবজ্জীবন কারাদণ্ড ও জরিমানা। উপধারা (২) নতুন যুক্ত হয়েছে — ৫ বা ততোধিক মানুষ মিলে গণপিটুনি দিয়ে খুন করলে দলের সবাই সমান শাস্তি পাবে।"
+      },
+      "subSections": [
+        {
+          "label": "103(1)",
+          "text": {
+            "en": "General punishment for murder: death or imprisonment for life, and fine.",
+            "bn": "সাধারণ হত্যার শাস্তি: মৃত্যুদণ্ড বা যাবজ্জীবন কারাদণ্ড এবং জরিমানা।"
+          },
+          "clauses": []
+        },
+        {
+          "label": "103(2)",
+          "text": {
+            "en": "Mob lynching by a group of five or more persons acting in concert on specified discriminatory grounds.",
+            "bn": "জাতি, বর্ণ, সম্প্রদায়, লিঙ্গ, জন্মস্থান, ভাষা বা বিশ্বাসের ভিত্তিতে ৫ বা ততোধিক ব্যক্তির দলবদ্ধ গণপিটুনিতে হত্যা।"
+          },
+          "clauses": [
+            { "label": "(i)", "text": { "en": "Group size must be five or more persons.", "bn": "দলে কমপক্ষে ৫ জন বা ততোধিক ব্যক্তি থাকতে হবে।" } },
+            { "label": "(ii)", "text": { "en": "Committed in concert on race, caste, community, sex, language, birth place, or personal belief.", "bn": "নির্দিষ্ট বৈষম্যমূলক কারণে একযোগে সংঘটিত।" } }
+          ]
+        }
+      ],
+      "explanations": [
+        {
+          "en": "Read with BNS Section 101 (Definition of Murder, formerly IPC 300) and its five exceptions such as grave and sudden provocation.",
+          "bn": "এটি BNS ধারা ১০১ (পূর্বের IPC ৩০০)-এর সংজ্ঞা ও ৫টি ব্যতিক্রম (যেমন আকস্মিক উত্তেজনা)-এর সাথে মিলিয়ে পড়তে হয়।"
+        }
+      ],
+      "illustrations": [
+        {
+          "en": "A deliberately fires a loaded rifle at Z intending to kill him; Z dies. A commits murder under BNS 103(1).",
+          "bn": "A ইচ্ছাকৃতভাবে Z-কে মারার উদ্দেশ্যে গুলি চালায় এবং Z মারা যায়। এটি BNS ১০৩(১) অনুযায়ী হত্যা।"
+        }
+      ],
+      "punishment": {
+        "types": ["Death", "Life Imprisonment", "Fine"],
+        "summary": { "en": "Death or Life Imprisonment + Fine", "bn": "মৃত্যুদণ্ড বা যাবজ্জীবন কারাদণ্ড + জরিমানা" }
+      },
+      "status": {
+        "bailable": "Non-Bailable",
+        "cognizable": "Cognizable",
+        "triableBy": "Court of Session"
+      },
+      "oldMapping": {
+        "act": "IPC 1860",
+        "section": "302",
+        "note": {
+          "en": "Replaces IPC 302; adds sub-section 103(2) specifically for mob lynching.",
+          "bn": "পূর্বের IPC ৩০২-এর প্রতিরূপ; মব লিঞ্চিং-এর জন্য নতুন উপধারা ১০৩(২) যুক্ত হয়েছে।"
+        }
+      },
+      "keywords": ["murder", "kill", "mob lynching", "death penalty", "হত্যা", "খুন", "গণপিটুনি", "302", "103"],
+      "landmarkJudgment": "Bachan Singh v. State of Punjab (1980) 2 SCC 684"
+    },
+    {
+      "id": "bns_303",
+      "actCode": "BNS",
+      "actName": { "en": "Bharatiya Nyaya Sanhita, 2023", "bn": "ভারতীয় ন্যায় সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter XVII — Of Offences Against Property", "bn": "অধ্যায় ১৭ — সম্পত্তি সংক্রান্ত অপরাধ" },
+      "number": "303",
+      "kind": "Section",
+      "category": "Property Offenses",
+      "title": { "en": "Theft (with Community Service Reform)", "bn": "চুরি (সামাজিক সেবামূলক শাস্তিসহ)" },
+      "exactText": {
+        "en": "(1) Whoever, intending to take dishonestly any movable property out of the possession of any person without that person's consent, moves that property in order to such taking, is said to commit theft. (2) Whoever commits theft shall be punished with imprisonment of either description for a term which may extend to three years, or with fine, or with both; and in case of second or subsequent conviction with rigorous imprisonment not less than one year extending to five years and fine.",
+        "bn": "(১) যে ব্যক্তি অন্য কোনো ব্যক্তির সম্মতি ব্যতীত তাহার দখল হইতে অসাধুভাবে কোনো অস্থাবর সম্পত্তি নেওয়ার অভিপ্রায়ে সেই সম্পত্তি স্থানান্তরিত করে, সে চুরি করিয়াছে বলিয়া গণ্য হইবে। (২) চুরির শাস্তি ৩ বছর পর্যন্ত কারাদণ্ড বা জরিমানা বা উভয়ই; এবং দ্বিতীয়বার অপরাধে ১–৫ বছর সশ্রম কারাদণ্ড ও জরিমানা।"
+      },
+      "simpleExplanation": {
+        "en": "Dishonestly taking someone else's movable item without permission is theft. For a first-time offender where stolen property value is below ₹5,000 and is returned, the court can order community service instead of jail.",
+        "bn": "কারও অনুমতি ছাড়া অসাধুভাবে তার অস্থাবর জিনিস নিয়ে নেওয়া হলো চুরি। প্রথমবার ₹৫,০০০-এর কম মূল্যের চুরিতে জিনিস ফিরিয়ে দিলে আদালত জেলের বদলে 'সামাজিক সেবা' (Community Service) শাস্তি দিতে পারেন।"
+      },
+      "subSections": [
+        {
+          "label": "303(1)",
+          "text": { "en": "Definition of theft of movable property without consent.", "bn": "সম্মতি ছাড়া অস্থাবর সম্পত্তি চুরির সংজ্ঞা।" },
+          "clauses": []
+        },
+        {
+          "label": "303(2)",
+          "text": { "en": "Punishment for theft including repeat offender enhancement and proviso for petty first-time theft (< ₹5,000).", "bn": "সাধারণ চুরি, পুনরাবৃত্ত অপরাধে কঠোর সাজা ও প্রথমবার ছোট চুরিতে সামাজিক সেবার শর্ত।" },
+          "clauses": [
+            { "label": "Proviso", "text": { "en": "If value < ₹5,000, first conviction, and property is restored → Community Service.", "bn": "মূল্য ₹৫,০০০-এর কম, প্রথমবার ও সম্পত্তি ফেরত দিলে → সামাজিক সেবা।" } }
+          ]
+        }
+      ],
+      "explanations": [
+        { "en": "A thing attached to earth is not movable property until severed (e.g., cutting a tree turns it into movable property).", "bn": "মাটির সাথে যুক্ত গাছ অস্থাবর নয়; কিন্তু কাটামাত্রই তা অস্থাবর সম্পত্তিতে পরিণত হয়।" }
+      ],
+      "illustrations": [
+        { "en": "A cuts down a tree on Z's land with intent to take it without Z's consent. As soon as the tree is severed, A commits theft.", "bn": "Z-এর অনুমতি ছাড়া তার জমির গাছ কেটে নেওয়ার উদ্দেশ্যে A গাছটি কাটা মাত্রই চুরি সম্পন্ন হয়।" }
+      ],
+      "punishment": {
+        "types": ["Imprisonment", "Fine", "Community Service"],
+        "summary": { "en": "Up to 3 yrs / Fine / Community Service (first petty theft); 1–5 yrs repeat", "bn": "৩ বছর পর্যন্ত জেল / জরিমানা / সামাজিক সেবা; পুনরায় অপরাধে ১–৫ বছর" }
+      },
+      "status": {
+        "bailable": "Non-Bailable",
+        "cognizable": "Cognizable",
+        "triableBy": "Any Magistrate"
+      },
+      "oldMapping": {
+        "act": "IPC 1860",
+        "section": "378 / 379",
+        "note": { "en": "Merges IPC 378 (definition) and 379 (punishment) and adds community service.", "bn": "পূর্বের IPC ৩৭৮ ও ৩৭৯ একত্রিত করে সামাজিক সেবামূলক সাজা যুক্ত করা হয়েছে।" }
+      },
+      "keywords": ["theft", "steal", "movable property", "community service", "চুরি", "সম্পত্তি", "378", "379", "303"],
+      "landmarkJudgment": "K.N. Mehra v. State of Rajasthan AIR 1957 SC 369"
+    },
+    {
+      "id": "bns_64",
+      "actCode": "BNS",
+      "actName": { "en": "Bharatiya Nyaya Sanhita, 2023", "bn": "ভারতীয় ন্যায় সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter V — Of Offences Against Woman and Child", "bn": "অধ্যায় ৫ — নারী ও শিশু সংক্রান্ত অপরাধ" },
+      "number": "64",
+      "kind": "Section",
+      "category": "Crimes against Women",
+      "title": { "en": "Punishment for rape", "bn": "ধর্ষণের শাস্তি" },
+      "exactText": {
+        "en": "(1) Whoever, except in the cases provided for in sub-section (2), commits rape, shall be punished with rigorous imprisonment of either description for a term which shall not be less than ten years, but which may extend to imprisonment for life, and shall also be liable to fine.",
+        "bn": "(১) উপধারা (২)-এর ক্ষেত্র ব্যতীত যে ব্যক্তি ধর্ষণ করে, সে কমপক্ষে দশ বছর হইতে যাবজ্জীবন সশ্রম কারাদণ্ডে দণ্ডিত হইবে এবং জরিমানাতেও দণ্ডনীয় হইবে।"
+      },
+      "simpleExplanation": {
+        "en": "Sets a strict minimum punishment of 10 years rigorous imprisonment up to life plus fine. Aggravated situations under 64(2) carry minimum 10 years to imprisonment for remainder of natural life.",
+        "bn": "সর্বনিম্ন ১০ বছর সশ্রম কারাদণ্ড থেকে যাবজ্জীবন ও জরিমানা। গুরুতর পরিস্থিতিতে (উপধারা ৬৪(২)) আমৃত্যু কারাদণ্ড পর্যন্ত হতে পারে।"
+      },
+      "subSections": [
+        { "label": "64(1)", "text": { "en": "Minimum 10 years RI up to life imprisonment and fine.", "bn": "সর্বনিম্ন ১০ বছর সশ্রম কারাদণ্ড থেকে যাবজ্জীবন ও জরিমানা।" }, "clauses": [] },
+        { "label": "64(2)", "text": { "en": "Aggravated rape by police officer, public servant, armed forces, relative, guardian, or during communal violence: min 10 yrs to natural life.", "bn": "পুলিশ, সরকারি কর্মচারী, আত্মীয় বা অভিভাবক কর্তৃক গুরুতর ধর্ষণ: ১০ বছর থেকে আমৃত্যু কারাদণ্ড।" }, "clauses": [] }
+      ],
+      "explanations": [
+        { "en": "Read alongside BNS 63 (definition, formerly IPC 375) and BNS 69 (sexual intercourse by deceitful means / false promise of marriage).", "bn": "BNS ধারা ৬৩ (সংজ্ঞা) ও ধারা ৬৯ (বিয়ের মিথ্যা আশ্বাসে সম্পর্ক)-এর সাথে মিলিয়ে পড়বেন।" }
+      ],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Imprisonment", "Life Imprisonment", "Fine"],
+        "summary": { "en": "Min 10 yrs RI to Life / Natural Life + Fine", "bn": "সর্বনিম্ন ১০ বছর সশ্রম কারাদণ্ড থেকে যাবজ্জীবন / আমৃত্যু + জরিমানা" }
+      },
+      "status": {
+        "bailable": "Non-Bailable",
+        "cognizable": "Cognizable",
+        "triableBy": "Court of Session"
+      },
+      "oldMapping": {
+        "act": "IPC 1860",
+        "section": "376",
+        "note": { "en": "Direct replacement of IPC 376; mandatory video-recording of victim statement under BNSS 183.", "bn": "পূর্বের IPC ৩৭৬-এর প্রতিরূপ; BNSS ১৮৩ অনুযায়ী জবানবন্দির অডিও-ভিডিও রেকর্ডিং বাধ্যতামূলক।" }
+      },
+      "keywords": ["rape", "women", "sexual assault", "নারী", "ধর্ষণ", "376", "64"],
+      "landmarkJudgment": "State of Punjab v. Gurmit Singh (1996) 2 SCC 384"
+    },
+    {
+      "id": "bns_85",
+      "actCode": "BNS",
+      "actName": { "en": "Bharatiya Nyaya Sanhita, 2023", "bn": "ভারতীয় ন্যায় সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter V — Of Offences Against Woman and Child", "bn": "অধ্যায় ৫ — নারী ও শিশু সংক্রান্ত অপরাধ" },
+      "number": "85",
+      "kind": "Section",
+      "category": "Crimes against Women",
+      "title": { "en": "Cruelty by husband or relative of husband", "bn": "স্বামী বা আত্মীয়দের দ্বারা নিষ্ঠুরতা" },
+      "exactText": {
+        "en": "Whoever, being the husband or the relative of the husband of a woman, subjects such woman to cruelty shall be punished with imprisonment for a term which may extend to three years and shall also be liable to fine.",
+        "bn": "কোনো নারীর স্বামী বা স্বামীর কোনো আত্মীয় যদি সেই নারীর প্রতি নিষ্ঠুরতা প্রদর্শন করে, তবে সে তিন বছর পর্যন্ত কারাদণ্ড এবং জরিমানায় দণ্ডনীয় হইবে।"
+      },
+      "simpleExplanation": {
+        "en": "Protects married women from physical/mental cruelty or dowry harassment. Because maximum punishment is 3 years, police must normally serve a BNSS 35(3) notice before arrest.",
+        "bn": "বিবাহিত নারীকে শারীরিক/মানসিক নির্যাতন বা পণের জন্য চাপ দিলে শাস্তি ৩ বছর পর্যন্ত জেল ও জরিমানা। Arnesh Kumar রায় অনুযায়ী গ্রেপ্তারের আগে নোটিশ দেওয়া জরুরি।"
+      },
+      "subSections": [
+        { "label": "85", "text": { "en": "Prescribes offence and punishment up to 3 years + fine.", "bn": "অপরাধ ও ৩ বছর পর্যন্ত সাজা + জরিমানা।" }, "clauses": [] },
+        { "label": "86", "text": { "en": "Defines 'cruelty' (wilful conduct driving suicide/grave injury, or unlawful dowry demand).", "bn": "'নিষ্ঠুরতা'-র সংজ্ঞা (আত্মহত্যায় প্ররোচনা, গুরুতর ক্ষতি বা পণের দাবি)।" }, "clauses": [] }
+      ],
+      "explanations": [
+        { "en": "IPC 498A Explanation is now separated into Section 86 of BNS.", "bn": "পূর্বের IPC ৪৯৮A-এর ব্যাখ্যাটি এখন আলাদা ধারা BNS ৮৬-তে রাখা হয়েছে।" }
+      ],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Imprisonment", "Fine"],
+        "summary": { "en": "Up to 3 yrs + Fine", "bn": "৩ বছর পর্যন্ত কারাদণ্ড + জরিমানা" }
+      },
+      "status": {
+        "bailable": "Non-Bailable",
+        "cognizable": "Cognizable",
+        "triableBy": "Magistrate of First Class"
+      },
+      "oldMapping": {
+        "act": "IPC 1860",
+        "section": "498A",
+        "note": { "en": "IPC 498A split into BNS 85 (punishment) and BNS 86 (definition).", "bn": "IPC ৪৯৮A ভাগ হয়ে BNS ৮৫ ও ৮৬ হয়েছে।" }
+      },
+      "keywords": ["498A", "cruelty", "dowry", "harassment", "wife", "নির্যাতন", "পণ", "নিষ্ঠুরতা", "85"],
+      "landmarkJudgment": "Arnesh Kumar v. State of Bihar (2014) 8 SCC 273"
+    },
+    {
+      "id": "bns_106",
+      "actCode": "BNS",
+      "actName": { "en": "Bharatiya Nyaya Sanhita, 2023", "bn": "ভারতীয় ন্যায় সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter VI — Of Offences Affecting the Human Body", "bn": "অধ্যায় ৬ — মানবদেহ সংক্রান্ত অপরাধ" },
+      "number": "106",
+      "kind": "Section",
+      "category": "Offences Against Body",
+      "title": { "en": "Causing death by negligence & hit-and-run", "bn": "অবহেলাজনিত মৃত্যু ও হিট-অ্যান্ড-রান" },
+      "exactText": {
+        "en": "(1) Whoever causes death of any person by doing any rash or negligent act not amounting to culpable homicide shall be punished with imprisonment up to five years and fine (up to two years for a registered medical practitioner). (2) Causing death by rash/negligent driving and escaping without reporting soon after to police/Magistrate: up to ten years and fine.",
+        "bn": "(১) বেপরোয়া বা অবহেলাজনিত কাজে মৃত্যু ঘটালে ৫ বছর পর্যন্ত কারাদণ্ড ও জরিমানা (নিবন্ধিত চিকিৎসকের ক্ষেত্রে ২ বছর পর্যন্ত)। (২) গাড়ি চালিয়ে মৃত্যু ঘটিয়ে পুলিশ/ম্যাজিস্ট্রেটকে না জানিয়ে পালিয়ে গেলে ১০ বছর পর্যন্ত কারাদণ্ড ও জরিমানা।"
+      },
+      "simpleExplanation": {
+        "en": "Covers road accidents and negligent acts causing death. Doctors get a reduced cap (2 yrs) for bona fide procedures. Check Central Government notification status before invoking 106(2).",
+        "bn": "সড়ক দুর্ঘটনা বা অবহেলায় মৃত্যু ঘটলে এই ধারা প্রযোজ্য। নিবন্ধিত চিকিৎসকদের ক্ষেত্রে সর্বোচ্চ সাজা ২ বছর। উপধারা ১০৬(২) প্রয়োগের আগে সরকারি বিজ্ঞপ্তি যাচাই করুন।"
+      },
+      "subSections": [
+        { "label": "106(1)", "text": { "en": "General negligent death (up to 5 yrs; doctor 2 yrs).", "bn": "সাধারণ অবহেলাজনিত মৃত্যু (৫ বছর; চিকিৎসক ২ বছর)।" }, "clauses": [] },
+        { "label": "106(2)", "text": { "en": "Hit-and-run escape without reporting to police/Magistrate (up to 10 yrs).", "bn": "হিট-অ্যান্ড-রান ও না জানিয়ে পলায়ন (১০ বছর পর্যন্ত)।" }, "clauses": [] }
+      ],
+      "explanations": [],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Imprisonment", "Fine"],
+        "summary": { "en": "Up to 5 yrs + Fine (Doctor: 2 yrs); 106(2): Up to 10 yrs", "bn": "৫ বছর পর্যন্ত (চিকিৎসক ২ বছর); হিট-অ্যান্ড-রান ১০ বছর" }
+      },
+      "status": {
+        "bailable": "Bailable",
+        "cognizable": "Cognizable",
+        "triableBy": "Magistrate of First Class"
+      },
+      "oldMapping": {
+        "act": "IPC 1860",
+        "section": "304A",
+        "note": { "en": "Enhances penalty from 2 yrs to 5 yrs and introduces hit-and-run sub-section.", "bn": "সাজা ২ বছর থেকে বাড়িয়ে ৫ বছর করা হয়েছে।" }
+      },
+      "keywords": ["accident", "negligence", "hit and run", "doctor", "304A", "দুর্ঘটনা", "অবহেলা", "106"],
+      "landmarkJudgment": "Jacob Mathew v. State of Punjab (2005) 6 SCC 1"
+    },
+    {
+      "id": "bns_111",
+      "actCode": "BNS",
+      "actName": { "en": "Bharatiya Nyaya Sanhita, 2023", "bn": "ভারতীয় ন্যায় সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter VI — Of Offences Affecting the Human Body", "bn": "অধ্যায় ৬ — মানবদেহ সংক্রান্ত অপরাধ" },
+      "number": "111",
+      "kind": "Section",
+      "category": "Cyber Law",
+      "title": { "en": "Organised crime (incl. cyber-crimes & syndicates)", "bn": "সংগঠিত অপরাধ (সাইবার ক্রাইম ও সিন্ডিকেটসহ)" },
+      "exactText": {
+        "en": "Any continuing unlawful activity including kidnapping, robbery, vehicle theft, extortion, land grabbing, contract killing, economic offence, cyber-crimes, trafficking, committed by a crime syndicate acting singly or jointly constitutes organised crime.",
+        "bn": "অপরাধী সিন্ডিকেট কর্তৃক অপহরণ, ডাকাতি, চাঁদাবাজি, জমি দখল, অর্থনৈতিক অপরাধ, সাইবার ক্রাইম বা পাচারের মতো ধারাবাহিক অবৈধ কার্যকলাপ সংগঠিত অপরাধ হিসেবে গণ্য হবে।"
+      },
+      "simpleExplanation": {
+        "en": "A brand-new BNS law targeting gang/syndicate operations including organized cyber fraud rings, extortion rackets, and land grabbing mafias.",
+        "bn": "BNS-এ সম্পূর্ণ নতুন ধারা: সংঘবদ্ধ সাইবার প্রতারণা চক্র, চাঁদাবাজি বা জমি দখল সিন্ডিকেটের বিরুদ্ধে কঠোর শাস্তির ব্যবস্থা।"
+      },
+      "subSections": [
+        { "label": "111(1)", "text": { "en": "Defines continuing unlawful activity (2+ charge sheets in 10 yrs).", "bn": "১০ বছরে ২ বা ততোধিক চার্জশিট থাকা ধারাবাহিক অবৈধ কাজ।" }, "clauses": [] },
+        { "label": "111(2)", "text": { "en": "Death/life if death results; otherwise 5 yrs to life + fine min ₹5 lakh.", "bn": "মৃত্যু ঘটলে মৃত্যুদণ্ড/যাবজ্জীবন; অন্যথায় ৫ বছর–যাবজ্জীবন ও ন্যূনতম ₹৫ লক্ষ জরিমানা।" }, "clauses": [] }
+      ],
+      "explanations": [],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Death", "Life Imprisonment", "Imprisonment", "Fine"],
+        "summary": { "en": "Min 5 yrs to Life / Death + Min ₹5 Lakh Fine", "bn": "ন্যূনতম ৫ বছর থেকে যাবজ্জীবন/মৃত্যুদণ্ড + ন্যূনতম ₹৫ লক্ষ জরিমানা" }
+      },
+      "status": {
+        "bailable": "Non-Bailable",
+        "cognizable": "Cognizable",
+        "triableBy": "Court of Session"
+      },
+      "oldMapping": {
+        "act": "IPC 1860",
+        "section": "New Section",
+        "note": { "en": "Newly introduced in BNS 2023; draws from state organised crime laws.", "bn": "BNS ২০২৩-এ নতুন যুক্ত হয়েছে।" }
+      },
+      "keywords": ["cyber crime", "organised crime", "syndicate", "extortion", "land grabbing", "সাইবার", "সংগঠিত অপরাধ", "111"],
+      "landmarkJudgment": "First-generation statutory provision under BNS 2023"
+    },
+    {
+      "id": "bns_318",
+      "actCode": "BNS",
+      "actName": { "en": "Bharatiya Nyaya Sanhita, 2023", "bn": "ভারতীয় ন্যায় সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter XVII — Of Offences Against Property", "bn": "অধ্যায় ১৭ — সম্পত্তি সংক্রান্ত অপরাধ" },
+      "number": "318",
+      "kind": "Section",
+      "category": "Property Offenses",
+      "title": { "en": "Cheating & dishonestly inducing delivery of property", "bn": "প্রতারণা ও অসাধুভাবে সম্পত্তি আদায়" },
+      "exactText": {
+        "en": "(1) Whoever, by deceiving any person, fraudulently or dishonestly induces the person so deceived to deliver any property to any person, commits cheating. (4) Whoever cheats and thereby dishonestly induces delivery of property shall be punished with imprisonment up to seven years and fine.",
+        "bn": "(১) কাউকে প্রতারিত করে অসাধুভাবে সম্পত্তি হস্তান্তরে প্ররোচিত করলে তা প্রতারণা। (৪) প্রতারণার মাধ্যমে সম্পত্তি আদায় করলে ৭ বছর পর্যন্ত কারাদণ্ড ও জরিমানা।"
+      },
+      "simpleExplanation": {
+        "en": "Sub-section 318(4) is the exact replacement for the famous IPC 420. Applies to financial scams, online/cyber fraud, and false promises made dishonestly from the very beginning.",
+        "bn": "উপধারা ৩১৮(৪) হলো বহুল পরিচিত IPC ৪২০ ধারার নতুন রূপ। আর্থিক জালিয়াতি ও অনলাইন/সাইবার প্রতারণায় এটি ব্যবহৃত হয়।"
+      },
+      "subSections": [
+        { "label": "318(1)", "text": { "en": "Definition of cheating.", "bn": "প্রতারণার সংজ্ঞা।" }, "clauses": [] },
+        { "label": "318(2)", "text": { "en": "Simple cheating: up to 3 yrs or fine or both (IPC 417).", "bn": "সাধারণ প্রতারণা: ৩ বছর পর্যন্ত (IPC ৪১৭)।" }, "clauses": [] },
+        { "label": "318(4)", "text": { "en": "Cheating inducing delivery of property: up to 7 yrs + fine (IPC 420).", "bn": "সম্পত্তি আদায়ে প্রতারণা: ৭ বছর পর্যন্ত + জরিমানা (IPC ৪২০)।" }, "clauses": [] }
+      ],
+      "explanations": [
+        { "en": "Dishonest concealment of facts is a deception. Mere civil breach of contract without initial fraud is not cheating.", "bn": "তথ্য গোপন করাও প্রতারণা; তবে চুক্তির শুরুতে অসৎ উদ্দেশ্য না থাকলে তা দেওয়ানি বিরোধ।" }
+      ],
+      "illustrations": [
+        { "en": "A falsely promises guaranteed doubled returns via a fake app to take ₹1 lakh from Z. A commits cheating under BNS 318(4).", "bn": "ভুয়া অ্যাপে দ্বিগুণ লাভের মিথ্যা আশ্বাস দিয়ে ₹১ লক্ষ নিলে তা BNS ৩১৮(৪) প্রতারণা।" }
+      ],
+      "punishment": {
+        "types": ["Imprisonment", "Fine"],
+        "summary": { "en": "318(4): Up to 7 yrs + Fine", "bn": "৩১৮(৪): ৭ বছর পর্যন্ত কারাদণ্ড + জরিমানা" }
+      },
+      "status": {
+        "bailable": "Non-Bailable",
+        "cognizable": "Cognizable",
+        "triableBy": "Magistrate of First Class"
+      },
+      "oldMapping": {
+        "act": "IPC 1860",
+        "section": "415 / 420",
+        "note": { "en": "IPC 415–420 consolidated into BNS 318(1)–(4).", "bn": "IPC ৪১৫–৪২০ একত্রিত হয়ে BNS ৩১৮ হয়েছে।" }
+      },
+      "keywords": ["cheating", "fraud", "420", "scam", "cyber crime", "প্রতারণা", "জালিয়াতি", "318"],
+      "landmarkJudgment": "Hridaya Ranjan Prasad Verma v. State of Bihar (2000) 4 SCC 168"
+    },
+    {
+      "id": "bnss_35",
+      "actCode": "BNSS",
+      "actName": { "en": "Bharatiya Nagarik Suraksha Sanhita, 2023", "bn": "ভারতীয় নাগরিক সুরক্ষা সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter V — Arrest of Persons", "bn": "অধ্যায় ৫ — ব্যক্তি গ্রেপ্তার" },
+      "number": "35",
+      "kind": "Section",
+      "category": "Bail & Arrest",
+      "title": { "en": "When police may arrest without warrant & notice of appearance", "bn": "পরোয়ানা ছাড়া গ্রেপ্তার ও উপস্থিতির নোটিশ" },
+      "exactText": {
+        "en": "Sets conditions for arrest without warrant and mandates Notice of Appearance under sub-section 35(3) for offences punishable up to 7 years. Sub-section 35(7) bars arrest of infirm or 60+ persons in offences punishable with < 3 years without prior DSP-level permission.",
+        "bn": "পরোয়ানা ছাড়া গ্রেপ্তারের শর্ত নির্ধারণ করে এবং ৭ বছর পর্যন্ত সাজাযোগ্য অপরাধে উপধারা ৩৫(৩) অনুযায়ী উপস্থিতির নোটিশ বাধ্যতামূলক। ৩ বছরের কম সাজার মামলায় ৬০+ বা অসুস্থ ব্যক্তিকে DSP-র অনুমতি ছাড়া গ্রেপ্তার করা যাবে না।"
+      },
+      "simpleExplanation": {
+        "en": "Prevents unnecessary arrest! For cases up to 7 years jail (like BNS 85 / 318), police must issue a written notice first instead of directly arresting.",
+        "bn": "অকারণ গ্রেপ্তার রোধ করে! ৭ বছর পর্যন্ত সাজার মামলায় পুলিশকে সরাসরি গ্রেপ্তার না করে প্রথমে লিখিত নোটিশ দিতে হবে।"
+      },
+      "subSections": [
+        { "label": "35(3)", "text": { "en": "Written Notice of Appearance before arrest (formerly CrPC 41A).", "bn": "গ্রেপ্তারের আগে লিখিত উপস্থিতির নোটিশ (পূর্বের CrPC ৪১A)।" }, "clauses": [] },
+        { "label": "35(7)", "text": { "en": "DSP prior permission mandatory to arrest infirm or 60+ persons (< 3 yrs offence).", "bn": "৬০+ বা অসুস্থ ব্যক্তিকে গ্রেপ্তারে DSP-র পূর্বানুমতি বাধ্যতামূলক।" }, "clauses": [] }
+      ],
+      "explanations": [],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Procedure"],
+        "summary": { "en": "Procedural safeguard against arbitrary arrest", "bn": "স্বেচ্ছাচারী গ্রেপ্তারের বিরুদ্ধে পদ্ধতিগত সুরক্ষা" }
+      },
+      "status": {
+        "bailable": "Procedure",
+        "cognizable": "Safeguard",
+        "triableBy": "All Criminal Courts"
+      },
+      "oldMapping": {
+        "act": "CrPC 1973",
+        "section": "41 / 41A",
+        "note": { "en": "Combines CrPC 41 and 41A; adds senior/infirm protection under 35(7).", "bn": "CrPC ৪১ ও ৪১A একত্রিত; উপধারা ৩৫(৭) নতুন যুক্ত হয়েছে।" }
+      },
+      "keywords": ["arrest", "notice", "41A", "DSP", "গ্রেপ্তার", "নোটিশ", "35"],
+      "landmarkJudgment": "Satender Kumar Antil v. CBI (2022) 10 SCC 51"
+    },
+    {
+      "id": "bnss_173",
+      "actCode": "BNSS",
+      "actName": { "en": "Bharatiya Nagarik Suraksha Sanhita, 2023", "bn": "ভারতীয় নাগরিক সুরক্ষা সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter XIII — Information to Police & Investigation", "bn": "অধ্যায় ১৩ — পুলিশে তথ্য ও তদন্ত" },
+      "number": "173",
+      "kind": "Section",
+      "category": "Cyber Law",
+      "title": { "en": "Information in cognizable cases (FIR, Zero FIR & e-FIR)", "bn": "FIR, জিরো FIR ও ই-FIR" },
+      "exactText": {
+        "en": "Every information relating to the commission of a cognizable offence, irrespective of the area where the offence is committed, may be given orally or by electronic communication (e-FIR, to be signed within three days by the informant).",
+        "bn": "ধর্তব্য অপরাধ যেখানেই ঘটুক না কেন, যেকোনো থানায় মৌখিকভাবে বা ইলেকট্রনিক মাধ্যমে (ই-FIR, যা ৩ দিনের মধ্যে স্বাক্ষর করতে হবে) অভিযোগ জানানো যাবে।"
+      },
+      "simpleExplanation": {
+        "en": "Now Zero FIR (filing at any police station regardless of location) and online e-FIR (signed within 3 days) are official law — huge help for cyber crime and emergency complaints.",
+        "bn": "জিরো FIR (যেকোনো থানায় মামলা) ও অনলাইন ই-FIR (৩ দিনের মধ্যে স্বাক্ষর) এখন আইনত স্বীকৃত — সাইবার ক্রাইম ও জরুরি অভিযোগে দারুণ সহায়ক।"
+      },
+      "subSections": [
+        { "label": "173(1)", "text": { "en": "Recognizes Zero FIR & e-FIR.", "bn": "জিরো FIR ও ই-FIR স্বীকৃতি।" }, "clauses": [] },
+        { "label": "173(3)", "text": { "en": "14-day preliminary enquiry option for 3–7 yr offences with DSP approval.", "bn": "৩–৭ বছর সাজার অপরাধে DSP অনুমতিক্রমে ১৪ দিনের প্রাথমিক তদন্ত।" }, "clauses": [] },
+        { "label": "173(4)", "text": { "en": "Approach SP if police refuse FIR before moving Magistrate u/s 175(3).", "bn": "থানা FIR না নিলে SP-র কাছে অভিযোগ, পরে ম্যাজিস্ট্রেটের কাছে আবেদন।" }, "clauses": [] }
+      ],
+      "explanations": [],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Procedure"],
+        "summary": { "en": "Mandatory FIR filing & free copy to informant", "bn": "বাধ্যতামূলক FIR ও অভিযোগকারীকে বিনামূল্যে কপি প্রদান" }
+      },
+      "status": {
+        "bailable": "Procedure",
+        "cognizable": "FIR Rule",
+        "triableBy": "Police / Magistrate"
+      },
+      "oldMapping": {
+        "act": "CrPC 1973",
+        "section": "154",
+        "note": { "en": "Direct upgrade of CrPC 154 with Zero FIR and e-FIR.", "bn": "CrPC ১৫৪-এর আধুনিক রূপ (জিরো FIR ও ই-FIR সহ)।" }
+      },
+      "keywords": ["FIR", "zero fir", "efir", "cyber crime", "police", "অভিযোগ", "থানা", "154", "173"],
+      "landmarkJudgment": "Lalita Kumari v. Govt. of UP (2014) 2 SCC 1"
+    },
+    {
+      "id": "bnss_482",
+      "actCode": "BNSS",
+      "actName": { "en": "Bharatiya Nagarik Suraksha Sanhita, 2023", "bn": "ভারতীয় নাগরিক সুরক্ষা সংহিতা, ২০২৩" },
+      "chapter": { "en": "Chapter XXXV — Provisions as to Bail and Bonds", "bn": "অধ্যায় ৩৫ — জামিন ও বন্ড সংক্রান্ত বিধান" },
+      "number": "482",
+      "kind": "Section",
+      "category": "Bail & Arrest",
+      "title": { "en": "Direction for grant of bail to person apprehending arrest (Anticipatory Bail)", "bn": "আগাম জামিন (Anticipatory Bail)" },
+      "exactText": {
+        "en": "When any person has reason to believe that he may be arrested on accusation of having committed a non-bailable offence, he may apply to the High Court or the Court of Session for a direction that in the event of such arrest, he shall be released on bail.",
+        "bn": "অ-জামিনযোগ্য অপরাধের অভিযোগে গ্রেপ্তার হওয়ার আশঙ্কা থাকলে কোনো ব্যক্তি হাইকোর্ট বা সেশনস কোর্টে আগাম জামিনের আবেদন করতে পারেন।"
+      },
+      "simpleExplanation": {
+        "en": "Exact replacement of CrPC Section 438. Allows a person fearing false or sudden arrest to seek bail protection BEFORE being taken into custody.",
+        "bn": "পূর্বের CrPC ৪৩৮-এর সরাসরি প্রতিরূপ। গ্রেপ্তার হওয়ার আগেই হাইকোর্ট বা সেশনস কোর্ট থেকে জামিন সুরক্ষা নেওয়ার আইন।"
+      },
+      "subSections": [
+        { "label": "482(1)", "text": { "en": "High Court / Sessions Court discretion to grant pre-arrest bail.", "bn": "গ্রেপ্তার-পূর্ব জামিন প্রদানে হাইকোর্ট বা সেশনস কোর্টের ক্ষমতা।" }, "clauses": [] },
+        { "label": "482(2)", "text": { "en": "Conditions: cooperate with investigation, no witness tampering, do not leave India without leave.", "bn": "শর্তাবলি: তদন্তে সহযোগিতা, সাক্ষী প্রভাবিত না করা, অনুমতি ছাড়া দেশ না ছাড়া।" }, "clauses": [] }
+      ],
+      "explanations": [],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Procedure"],
+        "summary": { "en": "Pre-arrest liberty protection", "bn": "গ্রেপ্তারের আগে ব্যক্তিগত স্বাধীনতার সুরক্ষা" }
+      },
+      "status": {
+        "bailable": "Bail Remedy",
+        "cognizable": "Court Discretion",
+        "triableBy": "Sessions Court / High Court"
+      },
+      "oldMapping": {
+        "act": "CrPC 1973",
+        "section": "438",
+        "note": { "en": "Replaces CrPC 438; governs pre-arrest bail.", "bn": "CrPC ৪৩৮-এর স্থলাভিষিক্ত।" }
+      },
+      "keywords": ["anticipatory bail", "pre-arrest", "438", "জামিন", "আগাম জামিন", "482"],
+      "landmarkJudgment": "Sushila Aggarwal v. State (NCT of Delhi) (2020) 5 SCC 1"
+    },
+    {
+      "id": "bsa_63",
+      "actCode": "BSA",
+      "actName": { "en": "Bharatiya Sakshya Adhiniyam, 2023", "bn": "ভারতীয় সাক্ষ্য অধিনিয়ম, ২০২৩" },
+      "chapter": { "en": "Chapter V — Of Documentary Evidence", "bn": "অধ্যায় ৫ — দালিলিক ও ডিজিটাল প্রমাণ" },
+      "number": "63",
+      "kind": "Section",
+      "category": "Cyber Law",
+      "title": { "en": "Admissibility of electronic records (Certificate & Hash Value)", "bn": "ইলেকট্রনিক ও ডিজিটাল প্রমাণের গ্রহণযোগ্যতা (সার্টিফিকেট)" },
+      "exactText": {
+        "en": "Any information contained in an electronic record printed on paper, stored, recorded or copied in optical or magnetic media or semiconductor memory shall be deemed to be a document and admissible without original production if accompanied by a certificate in the Schedule (Part A & Part B with hash value).",
+        "bn": "কাগজে মুদ্রিত বা ইলেকট্রনিক/সেমিকন্ডাক্টর মেমোরিতে সংরক্ষিত ডিজিটাল তথ্য তফসিলে নির্ধারিত সার্টিফিকেট (পার্ট A ও পার্ট B এবং হ্যাশ ভ্যালুসহ) সংযুক্ত থাকলে আদালতে প্রমাণ হিসেবে গ্রহণযোগ্য।"
+      },
+      "simpleExplanation": {
+        "en": "Modern version of IEA 65B. To submit WhatsApp chats, CCTV footage, call records, or emails in court, you must attach the prescribed Schedule certificate listing the SHA-256 hash value.",
+        "bn": "পূর্বের IEA ৬৫B-এর আধুনিক রূপ। আদালতে হোয়াটসঅ্যাপ চ্যাট, CCTV ফুটেজ, কল রেকর্ড বা ইমেইল জমা দিতে গেলে নির্ধারিত ফর্মে হ্যাশ ভ্যালুসহ সার্টিফিকেট জমা দিতে হবে।"
+      },
+      "subSections": [
+        { "label": "63(4)", "text": { "en": "Mandatory certificate in the Schedule format signed by device custodian (Part A) and expert (Part B).", "bn": "ডিভাইস পরিচালক (পার্ট A) ও বিশেষজ্ঞ (পার্ট B) স্বাক্ষরিত সার্টিফিকেট।" }, "clauses": [] }
+      ],
+      "explanations": [],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Evidence Rule"],
+        "summary": { "en": "Admissibility rule for digital/cyber evidence", "bn": "ডিজিটাল ও সাইবার সাক্ষ্য গ্রহণের শর্ত" }
+      },
+      "status": {
+        "bailable": "Evidence",
+        "cognizable": "Civil & Criminal",
+        "triableBy": "All Courts"
+      },
+      "oldMapping": {
+        "act": "IEA 1872",
+        "section": "65B",
+        "note": { "en": "Replaces IEA 65B and standardizes certificate format in the Schedule.", "bn": "IEA ৬৫B-এর স্থলাভিষিক্ত এবং তফসিলে নির্দিষ্ট ফর্ম যুক্ত।" }
+      },
+      "keywords": ["65B", "electronic", "digital", "whatsapp", "cctv", "hash", "cyber crime", "ডিজিটাল", "প্রমাণ", "63"],
+      "landmarkJudgment": "Arjun Panditrao Khotkar v. Kailash Kushanrao Gorantyal (2020) 7 SCC 1"
+    },
+    {
+      "id": "const_21",
+      "actCode": "CONSTITUTION",
+      "actName": { "en": "Constitution of India", "bn": "ভারতীয় সংবিধান" },
+      "chapter": { "en": "Part III — Fundamental Rights", "bn": "তৃতীয় ভাগ — মৌলিক অধিকার" },
+      "number": "Article 21",
+      "kind": "Article",
+      "category": "Fundamental Rights",
+      "title": { "en": "Protection of life and personal liberty", "bn": "জীবন ও ব্যক্তিগত স্বাধীনতার অধিকার" },
+      "exactText": {
+        "en": "No person shall be deprived of his life or personal liberty except according to procedure established by law.",
+        "bn": "আইন দ্বারা প্রতিষ্ঠিত পদ্ধতি ব্যতীত কোনো ব্যক্তিকে তাহার জীবন বা ব্যক্তিগত স্বাধীনতা হইতে বঞ্চিত করা যাইবে না।"
+      },
+      "simpleExplanation": {
+        "en": "The cornerstone Fundamental Right protecting human dignity, personal liberty, privacy (Puttaswamy 2017), speedy trial, bail, clean environment, and free legal aid. Cannot be suspended even in Emergency.",
+        "bn": "মানুষের মর্যাদা, ব্যক্তিগত স্বাধীনতা, গোপনীয়তার অধিকার (Puttaswamy রায়), দ্রুত বিচার, জামিন, দূষণমুক্ত পরিবেশ ও বিনামূল্যে আইনি সহায়তার মূল ভিত্তি। জরুরি অবস্থাতেও এটি স্থগিত হয় না।"
+      },
+      "subSections": [
+        { "label": "Art. 21", "text": { "en": "Applies to both citizens and non-citizens; requires fair, just, and reasonable law.", "bn": "নাগরিক ও অনাগরিক সবার জন্য প্রযোজ্য।" }, "clauses": [] },
+        { "label": "Art. 21A", "text": { "en": "Free and compulsory education for children aged 6–14 years (86th Amendment).", "bn": "৬–১৪ বছর বয়সী শিশুদের অবৈতনিক ও বাধ্যতামূলক শিক্ষা (৮৬তম সংশোধনী)।" }, "clauses": [] }
+      ],
+      "explanations": [
+        { "en": "Cannot be suspended even during a National Emergency (44th Amendment Act, 1978).", "bn": "৪৪তম সংশোধনী অনুযায়ী জাতীয় জরুরি অবস্থার সময়েও অনুচ্ছেদ ২০ ও ২১ বাতিল করা যায় না।" }
+      ],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Writ Remedy"],
+        "summary": { "en": "Enforceable via Writ Petitions under Art. 32 (SC) & Art. 226 (HC)", "bn": "অনুচ্ছেদ ৩২ (সুপ্রিম কোর্ট) ও ২২৬ (হাইকোর্ট)-এ রিট দ্বারা বলবৎযোগ্য" }
+      },
+      "status": {
+        "bailable": "Fundamental Right",
+        "cognizable": "Justiciable",
+        "triableBy": "Supreme Court / High Court"
+      },
+      "oldMapping": {
+        "act": "Basic Structure",
+        "section": "Art. 21",
+        "note": { "en": "Core constitutional right expanded by landmark Supreme Court rulings.", "bn": "সুপ্রিম কোর্টের ঐতিহাসিক রায়ে এর পরিধি ব্যাপকভাবে বিস্তৃত।" }
+      },
+      "keywords": ["article 21", "life", "liberty", "privacy", "fundamental rights", "জীবন", "স্বাধীনতা", "গোপনীয়তা", "মৌলিক অধিকার"],
+      "landmarkJudgment": "K.S. Puttaswamy v. Union of India (2017) 10 SCC 1"
+    },
+    {
+      "id": "const_32",
+      "actCode": "CONSTITUTION",
+      "actName": { "en": "Constitution of India", "bn": "ভারতীয় সংবিধান" },
+      "chapter": { "en": "Part III — Fundamental Rights", "bn": "তৃতীয় ভাগ — মৌলিক অধিকার" },
+      "number": "Article 32",
+      "kind": "Article",
+      "category": "Fundamental Rights",
+      "title": { "en": "Remedies for enforcement of Fundamental Rights (Writs)", "bn": "সাংবিধানিক প্রতিকারের অধিকার (রিট)" },
+      "exactText": {
+        "en": "(1) The right to move the Supreme Court by appropriate proceedings for the enforcement of the rights conferred by this Part is guaranteed. (2) The Supreme Court shall have power to issue directions or orders or writs, including writs in the nature of habeas corpus, mandamus, prohibition, quo warranto and certiorari.",
+        "bn": "(১) এই ভাগে প্রদত্ত মৌলিক অধিকার বলবৎ করার জন্য সুপ্রিম কোর্টে আবেদন করার অধিকার নিশ্চিত করা হইয়াছে। (২) সুপ্রিম কোর্ট বন্দী প্রত্যক্ষীকরণ, পরমাদেশ, প্রতিষেধ, অধিকারপৃচ্ছা ও উৎপ্রেরণ রিট জারি করিতে পারিবেন।"
+      },
+      "simpleExplanation": {
+        "en": "Called the 'Heart and Soul' of the Constitution by Dr. B.R. Ambedkar. Lets citizens directly approach the Supreme Court using 5 writs when Fundamental Rights are violated.",
+        "bn": "ড. বি.আর. আম্বেদকর এটিকে সংবিধানের 'হৃদয় ও আত্মা' বলেছেন। মৌলিক অধিকার লঙ্ঘিত হলে সরাসরি সুপ্রিম কোর্টে ৫টি রিট করার অধিকার দেয়।"
+      },
+      "subSections": [
+        {
+          "label": "32(2)",
+          "text": { "en": "Five Constitutional Writs available:", "bn": "৫টি সাংবিধানিক রিট:" },
+          "clauses": [
+            { "label": "1", "text": { "en": "Habeas Corpus — produce illegally detained person.", "bn": "বন্দী প্রত্যক্ষীকরণ — অবৈধ আটক ব্যক্তিকে হাজির করো।" } },
+            { "label": "2", "text": { "en": "Mandamus — command a public authority to perform its duty.", "bn": "পরমাদেশ — সরকারি কর্তব্য পালনের নির্দেশ।" } },
+            { "label": "3", "text": { "en": "Certiorari & Prohibition — control/quash lower court orders.", "bn": "উৎপ্রেরণ ও প্রতিষেধ — অধস্তন আদালতের বেআইনি আদেশ নিয়ন্ত্রণ।" } }
+          ]
+        }
+      ],
+      "explanations": [],
+      "illustrations": [],
+      "punishment": {
+        "types": ["Writ Remedy"],
+        "summary": { "en": "Direct Supreme Court Writ Remedy", "bn": "সরাসরি সুপ্রিম কোর্টে রিট প্রতিকার" }
+      },
+      "status": {
+        "bailable": "Fundamental Right",
+        "cognizable": "Justiciable",
+        "triableBy": "Supreme Court of India"
+      },
+      "oldMapping": {
+        "act": "Basic Structure",
+        "section": "Art. 32",
+        "note": { "en": "Compare with Article 226 (High Court writs, broader scope).", "bn": "অনুচ্ছেদ ২২৬ (হাইকোর্ট রিট)-এর পরিধি আরও ব্যাপক।" }
+      },
+      "keywords": ["article 32", "writ", "habeas corpus", "mandamus", "fundamental rights", "রিট", "সংবিধান", "সুপ্রিম কোর্ট"],
+      "landmarkJudgment": "Kesavananda Bharati v. State of Kerala (1973) 4 SCC 225"
+    }
+  ]
+}

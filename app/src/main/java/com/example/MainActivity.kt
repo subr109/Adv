@@ -89,6 +89,7 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.library.AdvocateLibraryHubScreen
 import com.example.ui.screens.library.ConstitutionScreen
 import com.example.ui.screens.library.DraftBuilderScreen
+import com.example.ui.screens.library.IndianLawDirectoryScreen
 import com.example.ui.screens.library.LawBooksScreen
 import com.example.ui.screens.library.LawCodeLibraryScreen
 import com.example.ui.theme.AdvocateDeskTheme
@@ -122,6 +123,7 @@ private sealed class AppSubRoute {
     data object LibraryVakalatnama : AppSubRoute()
     data object LibraryNotary : AppSubRoute()
     data object LibraryConstitution : AppSubRoute()
+    data object LibraryDirectory : AppSubRoute()
     data class CaseDetail(val caseId: String) : AppSubRoute()
     data class EditCase(val caseId: String) : AppSubRoute()
 }
@@ -528,7 +530,8 @@ private fun AdvocateDeskMainShell(
                 AppSubRoute.LibraryBooks,
                 AppSubRoute.LibraryVakalatnama,
                 AppSubRoute.LibraryNotary,
-                AppSubRoute.LibraryConstitution -> AppSubRoute.AdvocateLibrary
+                AppSubRoute.LibraryConstitution,
+                AppSubRoute.LibraryDirectory -> AppSubRoute.AdvocateLibrary
                 else -> AppSubRoute.None
             }
         }
@@ -683,6 +686,7 @@ private fun AdvocateDeskMainShell(
                     onOpenVakalatnama = { subRoute = AppSubRoute.LibraryVakalatnama },
                     onOpenNotary = { subRoute = AppSubRoute.LibraryNotary },
                     onOpenConstitution = { subRoute = AppSubRoute.LibraryConstitution },
+                    onOpenDirectory = { subRoute = AppSubRoute.LibraryDirectory },
                 )
             }
             AppSubRoute.LibraryNewLaws -> {
@@ -727,6 +731,13 @@ private fun AdvocateDeskMainShell(
                 ConstitutionScreen(
                     language = state.settings.language,
                     onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryDirectory -> {
+                IndianLawDirectoryScreen(
+                    isDarkMode = state.settings.darkMode,
+                    onToggleDarkMode = { viewModel.setDarkMode(!state.settings.darkMode) },
                     onBack = { subRoute = AppSubRoute.AdvocateLibrary },
                 )
             }

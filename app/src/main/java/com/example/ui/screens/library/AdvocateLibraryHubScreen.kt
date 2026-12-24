@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.HistoryEdu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -64,6 +65,7 @@ fun AdvocateLibraryHubScreen(
     onOpenVakalatnama: () -> Unit,
     onOpenNotary: () -> Unit,
     onOpenConstitution: () -> Unit,
+    onOpenDirectory: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val heading = when (language) {
@@ -193,6 +195,27 @@ fun AdvocateLibraryHubScreen(
                     LibraryLanguageBar(
                         selected = language,
                         onSelect = onLanguageChange,
+                    )
+                }
+
+                // Flagship: Searchable Bilingual Indian Law & Legal Code Directory
+                item {
+                    LibraryHubCard(
+                        icon = Icons.Filled.Search,
+                        accentColor = Color(0xFF0F6B78),
+                        badgeText = "Bilingual EN/BN • JSON Import",
+                        title = when (language) {
+                            AppLanguage.BANGLA -> "ভারতীয় আইন ডিরেক্টরি (BNS, BNSS, BSA, সংবিধান)"
+                            AppLanguage.HINDI -> "भारतीय विधि निर्देशिका (BNS, BNSS, BSA, संविधान)"
+                            AppLanguage.ENGLISH -> "Indian Law & Legal Code Directory"
+                        },
+                        subtitle = when (language) {
+                            AppLanguage.BANGLA -> "সার্চ করুন IPC/BNS/Article, মূল আইন ও সহজ ব্যাখ্যা, উপধারা, বুকমার্ক, WhatsApp/PDF শেয়ার ও JSON ইমপোর্ট।"
+                            AppLanguage.HINDI -> "खोजें IPC/BNS/Article, मूल कानून व सरल व्याख्या, उपधारा, बुकमार्क, PDF शेयर व JSON इम्पोर्ट।"
+                            AppLanguage.ENGLISH -> "Smart search (BNS 103, IPC 302, চুরি), hierarchy, bookmarks, PDF share, dark/light & JSON bulk import."
+                        },
+                        testTag = "library_card_directory",
+                        onClick = onOpenDirectory,
                     )
                 }
 
