@@ -320,17 +320,18 @@ class MainActivity : ComponentActivity() {
 
                     when {
                         needsLogin -> {
+                            val otpState by viewModel.otpState.collectAsStateWithLifecycle()
                             OnboardingScreen(
                                 currentLanguage = state.settings.language,
                                 onLanguageChange = viewModel::setLanguage,
-                                isGoogleDriveSyncing = driveSyncState.isSyncing,
-                                googleDriveStatusMessage = driveSyncState.lastError ?: driveSyncState.statusMessage,
-                                isDriveError = driveSyncState.lastError != null,
+                                otpState = otpState,
                                 isUpdateReLogin = isUpdateReLogin,
-                                savedAccountEmail = state.settings.googleAccountEmail,
-                                onLoginWithGoogle = {
-                                    startGoogleSignUpFlow()
-                                },
+                                savedContact = state.settings.displayLoginContact,
+                                savedAccountName = state.settings.loginDisplayName.ifBlank { state.settings.googleAccountName },
+                                onSendOtp = viewModel::sendOtp,
+                                onVerifyOtp = viewModel::verifyOtpAndLogin,
+                                onResendOtp = viewModel::resendOtp,
+                                onChangeContact = viewModel::resetOtpToContactStep,
                             )
                         }
                         state.settings.isAppLockEnabled && !isUnlocked -> {
@@ -346,7 +347,7 @@ class MainActivity : ComponentActivity() {
                                 viewModel = viewModel,
                                 driveSyncState = driveSyncState,
                                 snackbarMessage = snackbarMessage,
-                                onLoginGoogleDrive = { requestGoogleDriveAuth(DriveAuthAction.LOGIN) },
+                                onLoginGoogleDrive = { startGoogleSignUpFlow() },
                                 onSyncGoogleDriveNow = { requestGoogleDriveAuth(DriveAuthAction.SYNC_NOW) },
                             )
                             if (state.settings.pendingWhatsNewVersionCode == currentVer) {

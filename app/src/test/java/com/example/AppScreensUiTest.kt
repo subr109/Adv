@@ -36,7 +36,7 @@ class AppScreensUiTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `update re-login screen shows updated banner and single login button`() {
+    fun `update re-login screen shows updated banner and OTP login fields`() {
         composeRule.setContent {
             AdvocateDeskTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
                 CompositionLocalProvider(LocalAppStrings provides stringsFor(AppLanguage.ENGLISH)) {
@@ -44,35 +44,41 @@ class AppScreensUiTest {
                         currentLanguage = AppLanguage.ENGLISH,
                         onLanguageChange = {},
                         isUpdateReLogin = true,
-                        savedAccountEmail = "sroy22000@gmail.com",
-                        onLoginWithGoogle = {},
+                        savedContact = "sroy22000@gmail.com",
+                        savedAccountName = "Subrata Roy",
                     )
                 }
             }
         }
         composeRule.onNodeWithTag("update_relogin_banner").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Welcome Back").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("login_with_google_btn").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Sign up with Google").assertIsDisplayed()
+        composeRule.onNodeWithTag("otp_contact_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("send_otp_btn").performScrollTo().assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("onboarding_google_drive_restore_btn").fetchSemanticsNodes().isEmpty())
     }
 
     @Test
-    fun `login screen displays visible error banner when sign-in fails`() {
-        val msg = "Google Sign-In configuration incomplete (error 10)."
+    fun `login screen displays OTP banner and error banner clearly`() {
+        val msg = "Incorrect OTP (4 attempts left)."
         composeRule.setContent {
             AdvocateDeskTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
                 CompositionLocalProvider(LocalAppStrings provides stringsFor(AppLanguage.ENGLISH)) {
                     OnboardingScreen(
                         currentLanguage = AppLanguage.ENGLISH,
                         onLanguageChange = {},
-                        googleDriveStatusMessage = msg,
-                        isDriveError = true,
-                        onLoginWithGoogle = {},
+                        otpState = com.example.ui.OtpChallengeState(
+                            step = com.example.ui.OtpStep.ENTER_OTP,
+                            identifier = "9876543210",
+                            issuedOtpHint = "482910",
+                            errorMessage = msg,
+                        ),
                     )
                 }
             }
         }
+        composeRule.onNodeWithTag("otp_code_banner").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_otp_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("verify_otp_btn").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("login_status_banner").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(msg).assertIsDisplayed()
     }

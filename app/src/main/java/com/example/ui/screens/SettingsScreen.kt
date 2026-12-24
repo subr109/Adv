@@ -141,7 +141,7 @@ fun SettingsScreen(
                         Text(strings.profileLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Text(state.currentUser?.fullName ?: "Advocate", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "${state.chamber?.name.orEmpty()} • ${state.currentUser?.barEnrollmentNo.orEmpty()}",
+                            "${state.chamber?.name.orEmpty()} • ${settings.displayLoginContact.ifBlank { state.currentUser?.barEnrollmentNo.orEmpty() }}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -247,8 +247,8 @@ fun SettingsScreen(
                             Text("Grant Notification Permission")
                         }
                     }
-                    if (notificationStatusNote != null) {
-                        Text(notificationStatusNote!!, style = MaterialTheme.typography.bodySmall)
+                    notificationStatusNote?.let { note ->
+                        Text(note, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -338,7 +338,7 @@ fun SettingsScreen(
                         }
                     } else {
                         Text(
-                            text = "Log in with your Google account to keep all cases, clients, hearings, notes, tasks, and PDFs automatically synced on Google Drive.",
+                            text = "Optional: connect your Google account to back up cases, notes, hearings, tasks, and PDFs to Google Drive.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -349,23 +349,37 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        Button(
-                            onClick = onLoginGoogleDrive,
-                            enabled = !driveSyncState.isSyncing,
-                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("drive_connect_btn"),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            if (driveSyncState.isSyncing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text("Logging in...")
-                            } else {
-                                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Login with Google")
+                            Button(
+                                onClick = onLoginGoogleDrive,
+                                enabled = !driveSyncState.isSyncing,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("drive_connect_btn"),
+                            ) {
+                                if (driveSyncState.isSyncing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Connecting...")
+                                } else {
+                                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Google Drive")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onLogout,
+                                enabled = !driveSyncState.isSyncing,
+                                modifier = Modifier.weight(1f).height(48.dp).testTag("logout_btn"),
+                            ) {
+                                Icon(Icons.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Log Out")
                             }
                         }
                     }

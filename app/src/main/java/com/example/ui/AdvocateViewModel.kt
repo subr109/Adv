@@ -56,7 +56,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.UUID
+
+enum class OtpStep {
+    ENTER_CONTACT,
+    ENTER_OTP,
+}
+
+data class OtpChallengeState(
+    val step: OtpStep = OtpStep.ENTER_CONTACT,
+    val identifier: String = "",
+    val displayName: String = "",
+    val issuedOtpHint: String = "",
+    val isVerifying: Boolean = false,
+    val errorMessage: String? = null,
+)
 
 data class DriveSyncUiState(
     val isSyncing: Boolean = false,
@@ -96,12 +112,19 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     private val _driveSyncState = MutableStateFlow(DriveSyncUiState())
     val driveSyncState: StateFlow<DriveSyncUiState> = _driveSyncState.asStateFlow()
 
+    private val _otpState = MutableStateFlow(OtpChallengeState())
+    val otpState: StateFlow<OtpChallengeState> = _otpState.asStateFlow()
+
     private val _todayIso = MutableStateFlow(AppDate.today().toIsoString())
 
     // Kept strictly in memory — never logged or written to disk.
     @Volatile
     private var currentAccessToken: String? = null
     private var autoSyncJob: Job? = null
+    private var pendingOtpHash: String? = null
+    private var pendingOtpExpiresAtMillis: Long = 0L
+    private var pendingOtpAttemptsRemaining: Int = 5
+    private val secureRandom = SecureRandom()
 
     val uiState: StateFlow<ChamberDashboardData> = prefs.settingsFlow
         .flatMapLatest { settings ->
@@ -252,10 +275,210 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     fun logoutAccount() {
         currentAccessToken = null
         autoSyncJob?.cancel()
+        pendingOtpHash = null
+        pendingOtpExpiresAtMillis = 0L
+        _otpState.value = OtpChallengeState()
         viewModelScope.launch {
             prefs.logoutKeepingData()
             _driveSyncState.value = DriveSyncUiState()
-            showMessage("Logged out. Your cases and notes stay safely stored on Google Drive.")
+            showMessage("Logged out. Your cases and notes stay safely stored.")
+        }
+    }
+
+    private fun normalizeOtpIdentifier(raw: String): Pair<String, Boolean>? {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return null
+        if (trimmed.contains("@")) {
+            val emailRegex = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")
+            return if (emailRegex.matches(trimmed)) trimmed.lowercase() to true else null
+        }
+        val digitsOnly = trimmed.replace(Regex("[^0-9]"), "")
+        return if (digitsOnly.length in 10..15) digitsOnly to false else null
+    }
+
+    private fun hashOtpCode(identifier: String, code: String): String {
+        val salted = "AdvocateDeskOTP::$identifier::$code"
+        val digest = MessageDigest.getInstance("SHA-256").digest(salted.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun sendOtp(displayName: String, rawContact: String) {
+        val normalized = normalizeOtpIdentifier(rawContact)
+        if (normalized == null) {
+            _otpState.value = _otpState.value.copy(
+                errorMessage = "Please enter a valid 10-digit mobile number or email address."
+            )
+            return
+        }
+        val (identifier, _) = normalized
+        val otpCode = (secureRandom.nextInt(900000) + 100000).toString()
+        pendingOtpHash = hashOtpCode(identifier, otpCode)
+        pendingOtpExpiresAtMillis = System.currentTimeMillis() + 5 * 60 * 1000L
+        pendingOtpAttemptsRemaining = 5
+        _otpState.value = OtpChallengeState(
+            step = OtpStep.ENTER_OTP,
+            identifier = identifier,
+            displayName = displayName.trim(),
+            issuedOtpHint = otpCode,
+            isVerifying = false,
+            errorMessage = null,
+        )
+    }
+
+    fun resendOtp() {
+        val current = _otpState.value
+        if (current.identifier.isBlank()) {
+            resetOtpToContactStep()
+            return
+        }
+        sendOtp(current.displayName, current.identifier)
+    }
+
+    fun resetOtpToContactStep() {
+        pendingOtpHash = null
+        pendingOtpExpiresAtMillis = 0L
+        pendingOtpAttemptsRemaining = 5
+        _otpState.value = OtpChallengeState(
+            step = OtpStep.ENTER_CONTACT,
+            identifier = _otpState.value.identifier,
+            displayName = _otpState.value.displayName,
+        )
+    }
+
+    fun verifyOtpAndLogin(enteredOtp: String) {
+        val current = _otpState.value
+        val expectedHash = pendingOtpHash
+        if (current.step != OtpStep.ENTER_OTP || expectedHash == null) {
+            _otpState.value = current.copy(errorMessage = "Please request an OTP first.")
+            return
+        }
+        if (System.currentTimeMillis() > pendingOtpExpiresAtMillis) {
+            pendingOtpHash = null
+            _otpState.value = current.copy(
+                issuedOtpHint = "",
+                errorMessage = "OTP expired. Tap Resend OTP to generate a new code."
+            )
+            return
+        }
+        val cleanOtp = enteredOtp.trim()
+        if (cleanOtp.length != 6 || !cleanOtp.all(Char::isDigit)) {
+            _otpState.value = current.copy(errorMessage = "Please enter the 6-digit OTP code.")
+            return
+        }
+        if (hashOtpCode(current.identifier, cleanOtp) != expectedHash) {
+            pendingOtpAttemptsRemaining--
+            if (pendingOtpAttemptsRemaining <= 0) {
+                pendingOtpHash = null
+                _otpState.value = current.copy(
+                    issuedOtpHint = "",
+                    errorMessage = "Too many incorrect attempts. Tap Resend OTP to get a new code."
+                )
+            } else {
+                _otpState.value = current.copy(
+                    errorMessage = "Incorrect OTP ($pendingOtpAttemptsRemaining attempts left)."
+                )
+            }
+            return
+        }
+
+        _otpState.value = current.copy(isVerifying = true, errorMessage = null)
+        viewModelScope.launch {
+            runCatching {
+                val prevSettings = uiState.value.settings
+                val currentVer = AppUpdateInfo.currentVersionCode
+                val isEmail = current.identifier.contains("@")
+                val existingUserByContact = withContext(Dispatchers.IO) {
+                    app.database.chamberDao().findUserByContact(current.identifier)
+                }
+                val isReturningSameChamber = existingUserByContact != null ||
+                    (prevSettings.activeChamberId.isNotBlank() &&
+                        (prevSettings.isUpdateReLogin(currentVer) ||
+                            prevSettings.displayLoginContact.equals(current.identifier, ignoreCase = true) ||
+                            prevSettings.displayLoginContact.isBlank()))
+                val isUpdateLogin = isReturningSameChamber && prevSettings.isUpdateReLogin(currentVer)
+
+                val chamberId = existingUserByContact?.chamberId
+                    ?: if (isReturningSameChamber && prevSettings.activeChamberId.isNotBlank()) {
+                        prevSettings.activeChamberId
+                    } else {
+                        "chamber_${UUID.randomUUID().toString().take(8)}"
+                    }
+                val userId = existingUserByContact?.id
+                    ?: if (isReturningSameChamber && prevSettings.activeUserId.isNotBlank()) {
+                        prevSettings.activeUserId
+                    } else {
+                        "user_${UUID.randomUUID().toString().take(8)}"
+                    }
+                val resolvedName = current.displayName
+                    .ifBlank { existingUserByContact?.fullName.orEmpty() }
+                    .ifBlank { prevSettings.loginDisplayName }
+                    .ifBlank {
+                        if (isEmail) current.identifier.substringBefore("@") else "Advocate"
+                    }
+
+                val now = System.currentTimeMillis()
+                val existingChamber = withContext(Dispatchers.IO) {
+                    app.database.chamberDao().getChamber(chamberId)
+                }
+                val existingUsers = withContext(Dispatchers.IO) {
+                    app.database.chamberDao().getUsersByChamber(chamberId)
+                }
+                val chamber = existingChamber ?: ChamberEntity(
+                    id = chamberId,
+                    name = "Chambers of $resolvedName",
+                    primaryCourt = "District Court",
+                    registrationNo = "",
+                    createdAt = now,
+                    updatedAt = now,
+                )
+                val baseUser = existingUsers.firstOrNull { it.id == userId } ?: existingUsers.firstOrNull()
+                val user = if (baseUser != null) {
+                    baseUser.copy(
+                        fullName = baseUser.fullName.ifBlank { resolvedName },
+                        email = if (isEmail) current.identifier else baseUser.email,
+                        phone = if (!isEmail) current.identifier else baseUser.phone,
+                        updatedAt = now,
+                    )
+                } else {
+                    UserEntity(
+                        id = userId,
+                        chamberId = chamberId,
+                        fullName = resolvedName,
+                        email = if (isEmail) current.identifier else "",
+                        phone = if (!isEmail) current.identifier else "",
+                        primaryCourt = chamber.primaryCourt,
+                        practiceAreas = "Civil, Criminal, NI Act 138",
+                        role = ChamberRole.SENIOR_ADVOCATE.name,
+                        createdAt = now,
+                        updatedAt = now,
+                    )
+                }
+                repo.saveChamberAndUser(chamber, user)
+                prefs.completeOtpSession(
+                    chamberId = chamberId,
+                    userId = user.id,
+                    identifier = current.identifier,
+                    displayName = user.fullName,
+                    currentVersionCode = currentVer,
+                    showWhatsNew = isUpdateLogin,
+                )
+                pendingOtpHash = null
+                pendingOtpExpiresAtMillis = 0L
+                _otpState.value = OtpChallengeState()
+                _isUnlocked.value = true
+                showMessage(
+                    if (isUpdateLogin) {
+                        "Welcome back! App updated — all your cases and notes are preserved."
+                    } else {
+                        "Logged in as ${user.fullName}"
+                    }
+                )
+            }.onFailure { err ->
+                _otpState.value = current.copy(
+                    isVerifying = false,
+                    errorMessage = "Login failed: ${err.message ?: "Unknown error"}"
+                )
+            }
         }
     }
 

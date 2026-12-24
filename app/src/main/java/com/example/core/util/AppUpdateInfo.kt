@@ -13,7 +13,8 @@ object AppUpdateInfo {
     val currentVersionName: String get() = BuildConfig.VERSION_NAME
 
     val currentReleaseNotes: List<String> = listOf(
-        "Google Drive now serves as your private cloud server — just tap Login to sync all cases, notes, hearings, tasks, and PDFs automatically.",
+        "Simple 6-digit OTP login using your mobile number or email — no Google Play Services sign-in blocker.",
+        "Optional Google Drive cloud backup remains available in Settings, along with local JSON export/restore.",
         "After every app update, AdvocateDesk asks you to log in again while keeping all uploaded case details and notes completely intact.",
         "Date-wise tasks automatically delete after their scheduled date passes.",
         "Scanning or uploading a PDF from Home lets you choose which case receives it.",

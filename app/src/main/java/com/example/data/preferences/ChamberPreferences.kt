@@ -38,9 +38,12 @@ data class AppSettingsState(
     val lastLoggedInVersionCode: Int = 0,
     val pendingWhatsNewVersionCode: Int = 0,
     val isLoggedOut: Boolean = false,
+    val loginIdentifier: String = "",
+    val loginDisplayName: String = "",
 ) {
     val isAppLockEnabled: Boolean get() = pinHash.isNotEmpty()
     val isGoogleDriveConnected: Boolean get() = driveSyncEnabled && googleAccountEmail.isNotBlank()
+    val displayLoginContact: String get() = loginIdentifier.ifBlank { googleAccountEmail }
 
     fun requiresLogin(currentVersionCode: Int): Boolean =
         !onboardingCompleted || isLoggedOut || lastLoggedInVersionCode != currentVersionCode
@@ -71,6 +74,8 @@ class ChamberPreferences(private val context: Context) {
         val LAST_LOGGED_IN_VERSION_CODE = intPreferencesKey("last_logged_in_version_code")
         val PENDING_WHATS_NEW_VERSION_CODE = intPreferencesKey("pending_whats_new_version_code")
         val IS_LOGGED_OUT = booleanPreferencesKey("is_logged_out")
+        val LOGIN_IDENTIFIER = stringPreferencesKey("login_identifier")
+        val LOGIN_DISPLAY_NAME = stringPreferencesKey("login_display_name")
     }
 
     val settingsFlow: Flow<AppSettingsState> = context.dataStore.data.map { prefs ->
@@ -97,6 +102,8 @@ class ChamberPreferences(private val context: Context) {
             lastLoggedInVersionCode = prefs[Keys.LAST_LOGGED_IN_VERSION_CODE] ?: 0,
             pendingWhatsNewVersionCode = prefs[Keys.PENDING_WHATS_NEW_VERSION_CODE] ?: 0,
             isLoggedOut = prefs[Keys.IS_LOGGED_OUT] ?: false,
+            loginIdentifier = prefs[Keys.LOGIN_IDENTIFIER] ?: "",
+            loginDisplayName = prefs[Keys.LOGIN_DISPLAY_NAME] ?: "",
         )
     }
 
@@ -142,6 +149,27 @@ class ChamberPreferences(private val context: Context) {
             prefs[Keys.DRIVE_SYNC_ENABLED] = true
             if (driveFileId.isNotBlank()) prefs[Keys.DRIVE_SYNC_FILE_ID] = driveFileId.trim()
             prefs[Keys.LAST_DRIVE_SYNC_MILLIS] = syncedAtMillis
+            prefs[Keys.LAST_LOGGED_IN_VERSION_CODE] = currentVersionCode
+            prefs[Keys.IS_LOGGED_OUT] = false
+            prefs[Keys.PENDING_WHATS_NEW_VERSION_CODE] = if (showWhatsNew) currentVersionCode else 0
+        }
+    }
+
+    suspend fun completeOtpSession(
+        chamberId: String,
+        userId: String,
+        identifier: String,
+        displayName: String,
+        currentVersionCode: Int,
+        showWhatsNew: Boolean,
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_CHAMBER_ID] = chamberId
+            prefs[Keys.ACTIVE_USER_ID] = userId
+            prefs[Keys.ONBOARDING_COMPLETED] = true
+            prefs[Keys.DPDP_CONSENT] = true
+            prefs[Keys.LOGIN_IDENTIFIER] = identifier.trim()
+            prefs[Keys.LOGIN_DISPLAY_NAME] = displayName.trim()
             prefs[Keys.LAST_LOGGED_IN_VERSION_CODE] = currentVersionCode
             prefs[Keys.IS_LOGGED_OUT] = false
             prefs[Keys.PENDING_WHATS_NEW_VERSION_CODE] = if (showWhatsNew) currentVersionCode else 0

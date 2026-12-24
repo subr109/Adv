@@ -36,6 +36,9 @@ interface ChamberDao {
     @Query("SELECT * FROM users WHERE chamber_id = :chamberId AND deleted_at IS NULL")
     suspend fun getUsersByChamber(chamberId: String): List<UserEntity>
 
+    @Query("SELECT * FROM users WHERE (LOWER(email) = LOWER(:identifier) OR phone = :identifier) AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 1")
+    suspend fun findUserByContact(identifier: String): UserEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertUser(user: UserEntity)
 }

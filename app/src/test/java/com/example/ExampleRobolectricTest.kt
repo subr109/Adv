@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AdvocateDatabase
@@ -88,18 +89,17 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `fresh launch shows clean Login with Google screen with no restore button or OTP form`() {
+    fun `fresh launch shows clean OTP login screen with no restore button`() {
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("login_with_google_btn").assertIsDisplayed()
-        composeRule.onNodeWithText("Sign up with Google").assertIsDisplayed()
+        composeRule.onNodeWithTag("otp_contact_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("send_otp_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Send OTP").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithTag("onboarding_google_drive_restore_btn").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeRule.onAllNodesWithTag("onboarding_otp_input").fetchSemanticsNodes().isEmpty())
-        assertTrue(composeRule.onAllNodesWithTag("send_otp_button").fetchSemanticsNodes().isEmpty())
 
         // Language chips switch cleanly on Login screen
-        composeRule.onNodeWithTag("login_lang_bn").performClick()
+        composeRule.onNodeWithTag("login_lang_bn").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("login_lang_en").performClick()
+        composeRule.onNodeWithTag("login_lang_en").performScrollTo().performClick()
         composeRule.waitForIdle()
     }
 

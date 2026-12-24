@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,13 +20,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Balance
-import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.NewReleases
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Sms
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,24 +58,34 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.i18n.AppLanguage
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.util.AppUpdateInfo
+import com.example.ui.OtpChallengeState
+import com.example.ui.OtpStep
 
 @Composable
 fun OnboardingScreen(
     currentLanguage: AppLanguage,
     onLanguageChange: (AppLanguage) -> Unit,
-    isGoogleDriveSyncing: Boolean = false,
-    googleDriveStatusMessage: String = "",
-    isDriveError: Boolean = false,
+    otpState: OtpChallengeState = OtpChallengeState(),
     isUpdateReLogin: Boolean = false,
-    savedAccountEmail: String = "",
-    onLoginWithGoogle: () -> Unit = {},
+    savedContact: String = "",
+    savedAccountName: String = "",
+    onSendOtp: (displayName: String, contact: String) -> Unit = { _, _ -> },
+    onVerifyOtp: (otp: String) -> Unit = {},
+    onResendOtp: () -> Unit = {},
+    onChangeContact: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
+    var nameInput by remember(savedAccountName) { mutableStateOf(savedAccountName) }
+    var contactInput by remember(savedContact, otpState.identifier) {
+        mutableStateOf(otpState.identifier.ifBlank { savedContact })
+    }
+    var otpInput by remember(otpState.step, otpState.issuedOtpHint) { mutableStateOf("") }
 
     Box(
         modifier = modifier
@@ -88,7 +101,7 @@ fun OnboardingScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Language selector at the top
+            // Header & Language selector
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -124,7 +137,7 @@ fun OnboardingScreen(
                 contentDescription = strings.appName,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp)
+                    .height(170.dp)
                     .clip(RoundedCornerShape(20.dp)),
                 contentScale = ContentScale.Crop,
             )
@@ -155,7 +168,7 @@ fun OnboardingScreen(
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
                             Text(
-                                text = "Please log in again to open the updated app. All your saved cases, details, notes, and PDFs remain completely intact.",
+                                text = "Please verify OTP to open the updated app. All your saved cases, details, notes, and PDFs remain completely intact.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
@@ -164,7 +177,7 @@ fun OnboardingScreen(
                 }
             }
 
-            // Main Advocate Login Card
+            // Main OTP Login Card
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(20.dp),
@@ -178,72 +191,179 @@ fun OnboardingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = if (isUpdateReLogin) "Welcome Back" else "Advocate Login",
+                        text = if (isUpdateReLogin) "Welcome Back" else "Advocate OTP Login",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        text = if (savedAccountEmail.isNotBlank()) {
-                            "Sign in with $savedAccountEmail or pick any Google email to access your chamber cases, diary, notes, and PDFs."
-                        } else {
-                            "Sign up or log in with any Google email. Google will ask for your permission to store your private chamber data on your Google Drive."
+                        text = when (otpState.step) {
+                            OtpStep.ENTER_CONTACT ->
+                                "Enter your mobile number or email to receive a 6-digit verification OTP."
+                            OtpStep.ENTER_OTP ->
+                                "Enter the 6-digit OTP for ${otpState.identifier} to open your chamber."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
 
-                    Spacer(Modifier.height(4.dp))
+                    if (otpState.step == OtpStep.ENTER_CONTACT) {
+                        if (!isUpdateReLogin) {
+                            OutlinedTextField(
+                                value = nameInput,
+                                onValueChange = { nameInput = it },
+                                label = { Text("Advocate Name (optional)") },
+                                leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("otp_name_input"),
+                            )
+                        }
+                        OutlinedTextField(
+                            value = contactInput,
+                            onValueChange = { contactInput = it },
+                            label = { Text("Mobile Number or Email") },
+                            placeholder = { Text("9876543210 or name@gmail.com") },
+                            leadingIcon = { Icon(Icons.Filled.PhoneAndroid, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("otp_contact_input"),
+                        )
 
-                    Button(
-                        onClick = onLoginWithGoogle,
-                        enabled = !isGoogleDriveSyncing,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("login_with_google_btn"),
-                    ) {
-                        if (isGoogleDriveSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
+                        Spacer(Modifier.height(4.dp))
+
+                        Button(
+                            onClick = { onSendOtp(nameInput, contactInput) },
+                            enabled = !otpState.isVerifying,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("send_otp_btn"),
+                        ) {
+                            Icon(Icons.Filled.Sms, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = googleDriveStatusMessage.ifBlank { "Connecting to Google..." },
-                                maxLines = 1,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.Login,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                text = "Sign up with Google",
+                                text = "Send OTP",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
+                    } else {
+                        // Transparent local OTP info banner (never pretends an external SMS was sent)
+                        if (otpState.issuedOtpHint.isNotBlank()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("otp_code_banner"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.MarkEmailRead,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "Verification Code (Offline OTP)",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                        Text(
+                                            text = otpState.issuedOtpHint,
+                                            style = MaterialTheme.typography.headlineSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 4.sp,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                        Text(
+                                            text = "SMS/Email gateway is not configured yet — use this code to verify and log in.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = otpInput,
+                            onValueChange = { value ->
+                                if (value.length <= 6 && value.all(Char::isDigit)) {
+                                    otpInput = value
+                                }
+                            },
+                            label = { Text("Enter 6-digit OTP") },
+                            leadingIcon = { Icon(Icons.Filled.VerifiedUser, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("onboarding_otp_input"),
+                        )
+
+                        Button(
+                            onClick = { onVerifyOtp(otpInput) },
+                            enabled = !otpState.isVerifying && otpInput.length == 6,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("verify_otp_btn"),
+                        ) {
+                            if (otpState.isVerifying) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text("Verifying...")
+                            } else {
+                                Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    text = "Verify & Login",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = onChangeContact,
+                                modifier = Modifier.testTag("change_contact_btn"),
+                            ) {
+                                Text("Change Number / Email")
+                            }
+                            TextButton(
+                                onClick = onResendOtp,
+                                modifier = Modifier.testTag("resend_otp_btn"),
+                            ) {
+                                Text("Resend OTP")
+                            }
+                        }
                     }
 
-                    if (googleDriveStatusMessage.isNotBlank()) {
-                        val containerColor = if (isDriveError) {
-                            MaterialTheme.colorScheme.errorContainer
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        }
-                        val contentColor = if (isDriveError) {
-                            MaterialTheme.colorScheme.onErrorContainer
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        }
+                    if (!otpState.errorMessage.isNullOrBlank()) {
                         Surface(
-                            color = containerColor,
+                            color = MaterialTheme.colorScheme.errorContainer,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -254,18 +374,16 @@ fun OnboardingScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                if (isDriveError) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ErrorOutline,
-                                        contentDescription = null,
-                                        tint = contentColor,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp),
+                                )
                                 Text(
-                                    text = googleDriveStatusMessage,
+                                    text = otpState.errorMessage,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = contentColor,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
                                 )
                             }
                         }
@@ -273,45 +391,28 @@ fun OnboardingScreen(
                 }
             }
 
-            // Compact privacy & cloud server info footer
+            // Compact privacy footer
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
+                Row(
                     modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.CloudDone,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "Private Google Drive Cloud Server",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Filled.Shield,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = "All cases, notes, and PDFs stay private to your Google account and remain preserved across app updates and phone changes.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Filled.Shield,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = "All cases, notes, and PDFs stay safely saved across app updates. You can optionally connect Google Drive or export JSON backups anytime from Settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
                 }
             }
         }
