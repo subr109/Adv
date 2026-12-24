@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +33,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,12 +52,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.i18n.AppLanguage
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.domain.library.ConstitutionData
+import com.example.domain.library.CriminalLawSubsection
 import com.example.domain.library.DraftTemplatesData
 import com.example.domain.library.LawBooksData
 import com.example.domain.library.NewCriminalLawsData
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AdvocateLibraryHubScreen(
     language: AppLanguage,
@@ -66,6 +71,7 @@ fun AdvocateLibraryHubScreen(
     onOpenNotary: () -> Unit,
     onOpenConstitution: () -> Unit,
     onOpenDirectory: () -> Unit = {},
+    onOpenCriminalSubsection: (CriminalLawSubsection) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val heading = when (language) {
@@ -217,6 +223,62 @@ fun AdvocateLibraryHubScreen(
                         testTag = "library_card_directory",
                         onClick = onOpenDirectory,
                     )
+                }
+
+                // Indian Criminal Law Library (6 Acts + Comparison + Judgments + Search + Admin)
+                item {
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("library_criminal_law_section"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            LibraryBadgePill(
+                                text = "Firestore • 6 Acts • 13-Tab Sections",
+                                color = Color(0xFF1A4F8B),
+                            )
+                            Text(
+                                text = when (language) {
+                                    AppLanguage.BANGLA -> "ভারতীয় ফৌজদারি আইন লাইব্রেরি (সম্পূর্ণ ৬টি আইন)"
+                                    AppLanguage.HINDI -> "भारतीय दंड विधि पुस्तकालय (6 अधिनियम)"
+                                    AppLanguage.ENGLISH -> "Indian Criminal Law Library (6 Acts)"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = when (language) {
+                                    AppLanguage.BANGLA -> "BNS (১–৩৫৮), BNSS (১–৫৩১), BSA (১–১৭০), IPC (১–৫১১), CrPC (১–৪৮৪), IEA (১–১৬৭), তুলনা, রায়, সার্চ ও Admin ইমপোর্ট।"
+                                    AppLanguage.HINDI -> "BNS (1–358), BNSS (1–531), BSA (1–170), IPC (1–511), CrPC (1–484), IEA (1–167), तुलना, निर्णय, खोज व Admin।"
+                                    AppLanguage.ENGLISH -> "Verified Bare Act + সহজ বাংলা ব্যাখ্যা, Old vs New comparison, Landmark Judgments, Search & Admin staged import."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                CriminalLawSubsection.entries.forEach { sub ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = { onOpenCriminalSubsection(sub) },
+                                        label = { Text(sub.label, maxLines = 1) },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("library_crim_${sub.name.lowercase()}"),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // Section 1: BNS / BNSS / BSA <-> IPC / CrPC / IEA

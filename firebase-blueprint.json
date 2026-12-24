@@ -1,0 +1,287 @@
+{
+  "entities": {
+    "LegalAct": {
+      "title": "LegalAct",
+      "description": "Metadata for one of the six Indian criminal law Acts (BNS, BNSS, BSA, IPC, CrPC, IEA).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Short Act code (BNS, BNSS, BSA, IPC, CrPC, IEA)" },
+        "title": { "type": "string", "description": "Official Act name in English" },
+        "titleBn": { "type": "string", "description": "Act name in Bengali" },
+        "actNumber": { "type": "string", "description": "Official Gazette Act number" },
+        "year": { "type": "integer", "description": "Year of enactment" },
+        "era": { "type": "string", "enum": ["current", "previous"], "description": "Whether current (2023) or previous law" },
+        "totalSections": { "type": "integer", "description": "Total statutory section count" },
+        "sectionRange": { "type": "string", "description": "e.g., 1-358" },
+        "enactmentDate": { "type": "string", "description": "dd/MM/yyyy enactment date" },
+        "commencementDate": { "type": "string", "description": "dd/MM/yyyy commencement date" },
+        "repealNote": { "type": "string", "description": "Optional repeal note" },
+        "indiaCodeUrl": { "type": "string", "description": "Official India Code URL" },
+        "gazetteUrl": { "type": "string", "description": "Official Gazette of India URL" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "verificationStatus": { "type": "string", "enum": ["verified", "unverified"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" }
+      },
+      "required": ["code", "title", "titleBn", "actNumber", "year", "era", "totalSections", "sectionRange", "enactmentDate", "commencementDate", "status", "verificationStatus", "createdAt", "updatedAt"]
+    },
+    "LegalChapter": {
+      "title": "LegalChapter",
+      "description": "Chapter structure belonging to an Act.",
+      "type": "object",
+      "properties": {
+        "actId": { "type": "string" },
+        "chapterNumber": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "titleEn": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "sectionRange": { "type": "string" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actId", "chapterNumber", "orderIndex", "titleEn", "titleBn", "sectionRange", "status", "createdAt", "updatedAt"]
+    },
+    "LegalSection": {
+      "title": "LegalSection",
+      "description": "Official section record separated from AI/editorial explanations.",
+      "type": "object",
+      "properties": {
+        "actId": { "type": "string" },
+        "actCode": { "type": "string" },
+        "chapterId": { "type": "string" },
+        "sectionNumber": { "type": "string" },
+        "sectionOrder": { "type": "integer" },
+        "titleEn": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "bareActText": { "type": "string", "description": "Exact official Bare Act text" },
+        "provisos": { "type": "array" },
+        "explanationsText": { "type": "array" },
+        "illustrations": { "type": "array" },
+        "ingredients": { "type": "array" },
+        "applicability": { "type": "string" },
+        "exceptionsDefences": { "type": "string" },
+        "punishmentSummary": { "type": "string" },
+        "punishmentTags": { "type": "array" },
+        "cognizableStatus": { "type": "string" },
+        "bailableStatus": { "type": "string" },
+        "compoundableStatus": { "type": "string" },
+        "triableBy": { "type": "string" },
+        "relatedSectionIds": { "type": "array" },
+        "keywords": { "type": "array" },
+        "sourceUrl": { "type": "string" },
+        "lastVerifiedDate": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "unverified"] },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actId", "actCode", "chapterId", "sectionNumber", "sectionOrder", "titleEn", "titleBn", "bareActText", "verificationStatus", "status", "version", "createdAt", "updatedAt"]
+    },
+    "LegalSubsection": {
+      "title": "LegalSubsection",
+      "description": "Sub-section and clauses linked to a parent section.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string" },
+        "actId": { "type": "string" },
+        "label": { "type": "string" },
+        "orderIndex": { "type": "integer" },
+        "textEn": { "type": "string" },
+        "textBn": { "type": "string" },
+        "clauses": { "type": "array" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "actId", "label", "orderIndex", "textEn", "status", "createdAt", "updatedAt"]
+    },
+    "LegalExplanation": {
+      "title": "LegalExplanation",
+      "description": "Simplified English explanation kept separate from Bare Act text.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string" },
+        "actId": { "type": "string" },
+        "simplifiedEnglish": { "type": "string" },
+        "editorialNote": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "unverified"] },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "actId", "simplifiedEnglish", "verificationStatus", "status", "createdAt", "updatedAt"]
+    },
+    "LegalBengaliExplanation": {
+      "title": "LegalBengaliExplanation",
+      "description": "Easy Bengali explanation (সহজ বাংলা ব্যাখ্যা) kept separate from Bare Act text.",
+      "type": "object",
+      "properties": {
+        "sectionId": { "type": "string" },
+        "actId": { "type": "string" },
+        "bengaliExplanation": { "type": "string" },
+        "translatorNote": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "unverified"] },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sectionId", "actId", "bengaliExplanation", "verificationStatus", "status", "createdAt", "updatedAt"]
+    },
+    "LegalMapping": {
+      "title": "LegalMapping",
+      "description": "Old law to new law cross-reference supporting 1-to-many and many-to-1 mappings.",
+      "type": "object",
+      "properties": {
+        "pairType": { "type": "string", "enum": ["IPC_BNS", "CrPC_BNSS", "IEA_BSA"] },
+        "oldActId": { "type": "string" },
+        "oldSectionNumber": { "type": "string" },
+        "oldSectionId": { "type": "string" },
+        "oldProvisionSummary": { "type": "string" },
+        "newActId": { "type": "string" },
+        "newSectionNumber": { "type": "string" },
+        "newSectionId": { "type": "string" },
+        "newProvisionSummary": { "type": "string" },
+        "changeType": { "type": "string", "enum": ["unchanged", "modified", "newly_introduced", "deleted", "partially_incorporated"] },
+        "relationCardinality": { "type": "string", "enum": ["one_to_one", "one_to_many", "many_to_one"] },
+        "changeExplanationEn": { "type": "string" },
+        "changeExplanationBn": { "type": "string" },
+        "punishmentProcedureChanges": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "unverified"] },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pairType", "oldActId", "newActId", "changeType", "relationCardinality", "changeExplanationEn", "verificationStatus", "status", "createdAt", "updatedAt"]
+    },
+    "LegalJudgment": {
+      "title": "LegalJudgment",
+      "description": "Verified Supreme Court and High Court landmark judgments linked to sections.",
+      "type": "object",
+      "properties": {
+        "caseName": { "type": "string" },
+        "citation": { "type": "string" },
+        "courtName": { "type": "string" },
+        "judgmentDate": { "type": "string" },
+        "caseNumber": { "type": "string" },
+        "lawEra": { "type": "string", "enum": ["old_law", "new_law"] },
+        "relatedActCodes": { "type": "array" },
+        "relatedSectionIds": { "type": "array" },
+        "facts": { "type": "string" },
+        "legalIssues": { "type": "string" },
+        "decision": { "type": "string" },
+        "ratioPrinciple": { "type": "string" },
+        "ratioPrincipleBn": { "type": "string" },
+        "relevantParagraphs": { "type": "string" },
+        "officialSourceUrl": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "unverified"] },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["caseName", "citation", "courtName", "judgmentDate", "lawEra", "facts", "decision", "ratioPrinciple", "verificationStatus", "status", "createdAt", "updatedAt"]
+    },
+    "LegalAmendment": {
+      "title": "LegalAmendment",
+      "description": "Statutory amendment history linked to an Act or section.",
+      "type": "object",
+      "properties": {
+        "actId": { "type": "string" },
+        "sectionId": { "type": "string" },
+        "amendmentTitle": { "type": "string" },
+        "amendmentDate": { "type": "string" },
+        "gazetteRef": { "type": "string" },
+        "summary": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actId", "amendmentTitle", "amendmentDate", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "LegalOfficialSource": {
+      "title": "LegalOfficialSource",
+      "description": "Official government/court sources (India Code, Gazette of India, SCI, High Courts).",
+      "type": "object",
+      "properties": {
+        "actId": { "type": "string" },
+        "sectionId": { "type": "string" },
+        "sourceName": { "type": "string" },
+        "sourceType": { "type": "string", "enum": ["india_code", "gazette", "supreme_court", "high_court", "official_pdf"] },
+        "url": { "type": "string" },
+        "referenceNote": { "type": "string" },
+        "lastVerifiedDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["published", "draft"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sourceName", "sourceType", "url", "lastVerifiedDate", "status", "createdAt", "updatedAt"]
+    },
+    "LegalVerificationRecord": {
+      "title": "LegalVerificationRecord",
+      "description": "Admin verification audit record for a statutory document.",
+      "type": "object",
+      "properties": {
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "verificationStatus": { "type": "string", "enum": ["verified", "unverified"] },
+        "verifiedByEmail": { "type": "string" },
+        "verifiedDate": { "type": "string" },
+        "sourceUrl": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetCollection", "targetId", "verificationStatus", "verifiedByEmail", "verifiedDate", "createdAt"]
+    },
+    "LegalAuditLog": {
+      "title": "LegalAuditLog",
+      "description": "Admin version history and mutation log.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetCollection": { "type": "string" },
+        "targetId": { "type": "string" },
+        "summary": { "type": "string" },
+        "version": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "targetCollection", "targetId", "summary", "createdAt"]
+    },
+    "LegalImportJob": {
+      "title": "LegalImportJob",
+      "description": "Progress tracking for staged JSON/CSV bulk imports.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "sourceLabel": { "type": "string" },
+        "actId": { "type": "string" },
+        "totalRecords": { "type": "integer" },
+        "processedRecords": { "type": "integer" },
+        "failedRecords": { "type": "integer" },
+        "jobStatus": { "type": "string", "enum": ["running", "completed", "failed"] },
+        "errorNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "sourceLabel", "totalRecords", "processedRecords", "failedRecords", "jobStatus", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/legal_acts/{actId}": { "schema": { "$ref": "#/entities/LegalAct" }, "description": "Six Indian criminal law Acts metadata" },
+    "/legal_chapters/{chapterId}": { "schema": { "$ref": "#/entities/LegalChapter" }, "description": "Chapters for all six Acts" },
+    "/legal_sections/{sectionId}": { "schema": { "$ref": "#/entities/LegalSection" }, "description": "Official Bare Act section entries" },
+    "/legal_subsections/{subsectionId}": { "schema": { "$ref": "#/entities/LegalSubsection" }, "description": "Sub-sections and clauses per section" },
+    "/legal_explanations/{explanationId}": { "schema": { "$ref": "#/entities/LegalExplanation" }, "description": "Simplified English explanations" },
+    "/legal_bengali_explanations/{bengaliId}": { "schema": { "$ref": "#/entities/LegalBengaliExplanation" }, "description": "Easy Bengali explanations" },
+    "/legal_mappings/{mappingId}": { "schema": { "$ref": "#/entities/LegalMapping" }, "description": "Old vs New law cross-reference mappings" },
+    "/legal_judgments/{judgmentId}": { "schema": { "$ref": "#/entities/LegalJudgment" }, "description": "Landmark SC and HC judgments" },
+    "/legal_amendments/{amendmentId}": { "schema": { "$ref": "#/entities/LegalAmendment" }, "description": "Statutory amendment records" },
+    "/legal_official_sources/{sourceId}": { "schema": { "$ref": "#/entities/LegalOfficialSource" }, "description": "Official government and court source links" },
+    "/legal_verification_records/{recordId}": { "schema": { "$ref": "#/entities/LegalVerificationRecord" }, "description": "Admin verification audit records" },
+    "/legal_audit_logs/{logId}": { "schema": { "$ref": "#/entities/LegalAuditLog" }, "description": "Admin edit and version history logs" },
+    "/legal_import_jobs/{jobId}": { "schema": { "$ref": "#/entities/LegalImportJob" }, "description": "Staged bulk import progress tracking" }
+  }
+}

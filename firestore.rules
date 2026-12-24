@@ -1,0 +1,431 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isBoundedStr(data, field, maxLen) {
+      return field in data && data[field] is string && data[field].size() <= maxLen;
+    }
+
+    function isOptionalBoundedStr(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalStringList(data, field, maxItems) {
+      return !(field in data) || data[field] == null ||
+        (data[field] is list && data[field].size() <= maxItems &&
+          (data[field].size() == 0 || data[field][0] is string));
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email_verified == true && request.auth.token.email == 'sroy22000@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidPubStatus(val) {
+      return val is string && (val == 'published' || val == 'draft');
+    }
+
+    function isValidVerifStatus(val) {
+      return val is string && (val == 'verified' || val == 'unverified');
+    }
+
+    // --- ADMIN ROLE DOC (Console / Server-provisioned only) ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidLegalAct(data) {
+      return isBoundedStr(data, 'code', 24) && data.code.size() >= 2 &&
+             isBoundedStr(data, 'title', 200) &&
+             isBoundedStr(data, 'titleBn', 200) &&
+             isBoundedStr(data, 'actNumber', 100) &&
+             data.year is int && data.year >= 1800 && data.year <= 2100 &&
+             data.era is string && (data.era == 'current' || data.era == 'previous') &&
+             data.totalSections is int && data.totalSections >= 1 && data.totalSections <= 2000 &&
+             isBoundedStr(data, 'sectionRange', 64) &&
+             isBoundedStr(data, 'enactmentDate', 32) &&
+             isBoundedStr(data, 'commencementDate', 32) &&
+             isOptionalBoundedStr(data, 'repealNote', 400) &&
+             isOptionalBoundedStr(data, 'indiaCodeUrl', 500) &&
+             isOptionalBoundedStr(data, 'gazetteUrl', 500) &&
+             isValidPubStatus(data.status) &&
+             isValidVerifStatus(data.verificationStatus) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLegalChapter(data) {
+      return isBoundedStr(data, 'actId', 128) &&
+             isBoundedStr(data, 'chapterNumber', 64) &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 500 &&
+             isBoundedStr(data, 'titleEn', 300) &&
+             isBoundedStr(data, 'titleBn', 300) &&
+             isBoundedStr(data, 'sectionRange', 64) &&
+             isValidPubStatus(data.status) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLegalSection(data) {
+      return data.actId is string && data.actId.size() <= 128 &&
+             data.actCode is string && data.actCode.size() <= 24 &&
+             data.chapterId is string && data.chapterId.size() <= 128 &&
+             data.sectionNumber is string && data.sectionNumber.size() <= 48 &&
+             data.sectionOrder is int && data.sectionOrder >= 0 && data.sectionOrder <= 5000 &&
+             data.titleEn is string && data.titleEn.size() <= 400 &&
+             data.titleBn is string && data.titleBn.size() <= 400 &&
+             data.bareActText is string && data.bareActText.size() <= 40000 &&
+             (!('applicability' in data) || data.applicability == null || (data.applicability is string && data.applicability.size() <= 4000)) &&
+             (!('exceptionsDefences' in data) || data.exceptionsDefences == null || (data.exceptionsDefences is string && data.exceptionsDefences.size() <= 6000)) &&
+             (!('punishmentSummary' in data) || data.punishmentSummary == null || (data.punishmentSummary is string && data.punishmentSummary.size() <= 2000)) &&
+             (!('cognizableStatus' in data) || data.cognizableStatus == null || (data.cognizableStatus is string && data.cognizableStatus.size() <= 80)) &&
+             (!('bailableStatus' in data) || data.bailableStatus == null || (data.bailableStatus is string && data.bailableStatus.size() <= 80)) &&
+             (!('compoundableStatus' in data) || data.compoundableStatus == null || (data.compoundableStatus is string && data.compoundableStatus.size() <= 120)) &&
+             (!('triableBy' in data) || data.triableBy == null || (data.triableBy is string && data.triableBy.size() <= 200)) &&
+             (!('sourceUrl' in data) || data.sourceUrl == null || (data.sourceUrl is string && data.sourceUrl.size() <= 500)) &&
+             (!('lastVerifiedDate' in data) || data.lastVerifiedDate == null || (data.lastVerifiedDate is string && data.lastVerifiedDate.size() <= 32)) &&
+             isValidVerifStatus(data.verificationStatus) &&
+             isValidPubStatus(data.status) &&
+             data.version is int && data.version >= 1 && data.version <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLegalSubsection(data) {
+      return isBoundedStr(data, 'sectionId', 128) &&
+             isBoundedStr(data, 'actId', 128) &&
+             isBoundedStr(data, 'label', 64) &&
+             data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 500 &&
+             isBoundedStr(data, 'textEn', 15000) &&
+             isOptionalBoundedStr(data, 'textBn', 15000) &&
+             isOptionalStringList(data, 'clauses', 40) &&
+             isValidPubStatus(data.status) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLegalExplanation(data) {
+      return isBoundedStr(data, 'sectionId', 128) &&
+             isBoundedStr(data, 'actId', 128) &&
+             isBoundedStr(data, 'simplifiedEnglish', 20000) &&
+             isOptionalBoundedStr(data, 'editorialNote', 2000) &&
+             isValidVerifStatus(data.verificationStatus) &&
+             isValidPubStatus(data.status) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLegalBengaliExplanation(data) {
+      return isBoundedStr(data, 'sectionId', 128) &&
+             isBoundedStr(data, 'actId', 128) &&
+             isBoundedStr(data, 'bengaliExplanation', 25000) &&
+             isOptionalBoundedStr(data, 'translatorNote', 2000) &&
+             isValidVerifStatus(data.verificationStatus) &&
+             isValidPubStatus(data.status) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLegalMapping(data) {
+      return data.pairType is string && (data.pairType == 'IPC_BNS' || data.pairType == 'CrPC_BNSS' || data.pairType == 'IEA_BSA') &&
+             isBoundedStr(data, 'oldActId', 64) &&
+             isOptionalBoundedStr(data, 'oldSectionNumber', 64) &&
+             isOptionalBoundedStr(data, 'oldSectionId', 128) &&
+             isOptionalBoundedStr(data, 'oldProvisionSummary', 4000) &&
+             isBoundedStr(data, 'newActId', 64) &&
+             isOptionalBoundedStr(data, 'newSectionNumber', 64) &&
+             isOptionalBoundedStr(data, 'newSectionId', 128) &&
+             isOptionalBoundedStr(data, 'newProvisionSummary', 4000) &&
+             data.changeType is string && (data.changeType == 'unchanged' || data.changeType == 'modified' || data.changeType == 'newly_introduced' || data.changeType == 'deleted' || data.changeType == 'partially_incorporated') &&
+             data.relationCardinality is string && (data.relationCardinality == 'one_to_one' || data.relationCardinality == 'one_to_many' || data.relationCardinality == 'many_to_one') &&
+             isBoundedStr(data, 'changeExplanationEn', 8000) &&
+             isOptionalBoundedStr(data, 'changeExplanationBn', 8000) &&
+             isOptionalBoundedStr(data, 'punishmentProcedureChanges', 4000) &&
+             isValidVerifStatus(data.verificationStatus) &&
+             isValidPubStatus(data.status) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLegalJudgment(data) {
+      return isBoundedStr(data, 'caseName', 400) &&
+             isBoundedStr(data, 'citation', 200) &&
+             isBoundedStr(data, 'courtName', 200) &&
+             isBoundedStr(data, 'judgmentDate', 40) &&
+             isOptionalBoundedStr(data, 'caseNumber', 160) &&
+             data.lawEra is string && (data.lawEra == 'old_law' || data.lawEra == 'new_law') &&
+             isOptionalStringList(data, 'relatedActCodes', 20) &&
+             isOptionalStringList(data, 'relatedSectionIds', 40) &&
+             isBoundedStr(data, 'facts', 12000) &&
+             isOptionalBoundedStr(data, 'legalIssues', 6000) &&
+             isBoundedStr(data, 'decision', 8000) &&
+             isBoundedStr(data, 'ratioPrinciple', 8000) &&
+             isOptionalBoundedStr(data, 'ratioPrincipleBn', 8000) &&
+             isOptionalBoundedStr(data, 'relevantParagraphs', 500) &&
+             isOptionalBoundedStr(data, 'officialSourceUrl', 500) &&
+             isValidVerifStatus(data.verificationStatus) &&
+             isValidPubStatus(data.status) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLegalAmendment(data) {
+      return isBoundedStr(data, 'actId', 128) &&
+             isOptionalBoundedStr(data, 'sectionId', 128) &&
+             isBoundedStr(data, 'amendmentTitle', 300) &&
+             isBoundedStr(data, 'amendmentDate', 40) &&
+             isOptionalBoundedStr(data, 'gazetteRef', 200) &&
+             isBoundedStr(data, 'summary', 5000) &&
+             isOptionalBoundedStr(data, 'sourceUrl', 500) &&
+             isValidPubStatus(data.status) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLegalOfficialSource(data) {
+      return isOptionalBoundedStr(data, 'actId', 128) &&
+             isOptionalBoundedStr(data, 'sectionId', 128) &&
+             isBoundedStr(data, 'sourceName', 250) &&
+             data.sourceType is string && (data.sourceType == 'india_code' || data.sourceType == 'gazette' || data.sourceType == 'supreme_court' || data.sourceType == 'high_court' || data.sourceType == 'official_pdf') &&
+             isBoundedStr(data, 'url', 500) &&
+             isOptionalBoundedStr(data, 'referenceNote', 1000) &&
+             isBoundedStr(data, 'lastVerifiedDate', 40) &&
+             isValidPubStatus(data.status) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVerificationRecord(data) {
+      return isBoundedStr(data, 'targetCollection', 80) &&
+             isBoundedStr(data, 'targetId', 128) &&
+             isValidVerifStatus(data.verificationStatus) &&
+             isBoundedStr(data, 'verifiedByEmail', 200) &&
+             isBoundedStr(data, 'verifiedDate', 40) &&
+             isOptionalBoundedStr(data, 'sourceUrl', 500) &&
+             isOptionalBoundedStr(data, 'note', 2000) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAuditLog(data) {
+      return isBoundedStr(data, 'actorUid', 128) &&
+             data.actorUid == request.auth.uid &&
+             isBoundedStr(data, 'actorEmail', 200) &&
+             isBoundedStr(data, 'action', 80) &&
+             isBoundedStr(data, 'targetCollection', 80) &&
+             isBoundedStr(data, 'targetId', 128) &&
+             isBoundedStr(data, 'summary', 1000) &&
+             (!('version' in data) || (data.version is int && data.version >= 1)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidImportJob(data) {
+      return isBoundedStr(data, 'actorUid', 128) &&
+             data.actorUid == request.auth.uid &&
+             isBoundedStr(data, 'sourceLabel', 200) &&
+             isOptionalBoundedStr(data, 'actId', 128) &&
+             data.totalRecords is int && data.totalRecords >= 0 && data.totalRecords <= 10000 &&
+             data.processedRecords is int && data.processedRecords >= 0 && data.processedRecords <= 10000 &&
+             data.failedRecords is int && data.failedRecords >= 0 && data.failedRecords <= 10000 &&
+             data.jobStatus is string && (data.jobStatus == 'running' || data.jobStatus == 'completed' || data.jobStatus == 'failed') &&
+             isOptionalBoundedStr(data, 'errorNote', 2000) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+    match /legal_acts/{actId} {
+      allow get: if isValidId(actId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(actId) &&
+        incoming().keys().hasAll(['code','title','titleBn','actNumber','year','era','totalSections','sectionRange','enactmentDate','commencementDate','status','verificationStatus','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['code','title','titleBn','actNumber','year','era','totalSections','sectionRange','enactmentDate','commencementDate','repealNote','indiaCodeUrl','gazetteUrl','status','verificationStatus','createdAt','updatedAt']) &&
+        isValidLegalAct(incoming());
+      allow update: if isAdmin() && isValidId(actId) && isValidLegalAct(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title','titleBn','actNumber','sectionRange','enactmentDate','commencementDate','repealNote','indiaCodeUrl','gazetteUrl','status','verificationStatus','updatedAt']);
+      allow delete: if isAdmin() && isValidId(actId);
+    }
+
+    match /legal_chapters/{chapterId} {
+      allow get: if isValidId(chapterId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(chapterId) &&
+        incoming().keys().hasAll(['actId','chapterNumber','orderIndex','titleEn','titleBn','sectionRange','status','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['actId','chapterNumber','orderIndex','titleEn','titleBn','sectionRange','status','createdAt','updatedAt']) &&
+        isValidLegalChapter(incoming());
+      allow update: if isAdmin() && isValidId(chapterId) && isValidLegalChapter(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['chapterNumber','orderIndex','titleEn','titleBn','sectionRange','status','updatedAt']);
+      allow delete: if isAdmin() && isValidId(chapterId);
+    }
+
+    match /legal_sections/{sectionId} {
+      allow get: if isValidId(sectionId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(sectionId) &&
+        incoming().keys().hasAll(['actId','actCode','chapterId','sectionNumber','sectionOrder','titleEn','titleBn','bareActText','verificationStatus','status','version','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['actId','actCode','chapterId','sectionNumber','sectionOrder','titleEn','titleBn','bareActText','provisos','explanationsText','illustrations','ingredients','applicability','exceptionsDefences','punishmentSummary','punishmentTags','cognizableStatus','bailableStatus','compoundableStatus','triableBy','relatedSectionIds','keywords','sourceUrl','lastVerifiedDate','verificationStatus','status','version','createdAt','updatedAt']) &&
+        isValidLegalSection(incoming());
+      allow update: if isAdmin() && isValidId(sectionId) && isValidLegalSection(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['chapterId','sectionNumber','sectionOrder','titleEn','titleBn','bareActText','provisos','explanationsText','illustrations','ingredients','applicability','exceptionsDefences','punishmentSummary','punishmentTags','cognizableStatus','bailableStatus','compoundableStatus','triableBy','relatedSectionIds','keywords','sourceUrl','lastVerifiedDate','verificationStatus','status','version','updatedAt']);
+      allow delete: if isAdmin() && isValidId(sectionId);
+    }
+
+    match /legal_subsections/{subsectionId} {
+      allow get: if isValidId(subsectionId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(subsectionId) &&
+        incoming().keys().hasAll(['sectionId','actId','label','orderIndex','textEn','status','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['sectionId','actId','label','orderIndex','textEn','textBn','clauses','status','createdAt','updatedAt']) &&
+        isValidLegalSubsection(incoming());
+      allow update: if isAdmin() && isValidId(subsectionId) && isValidLegalSubsection(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['label','orderIndex','textEn','textBn','clauses','status','updatedAt']);
+      allow delete: if isAdmin() && isValidId(subsectionId);
+    }
+
+    match /legal_explanations/{explanationId} {
+      allow get: if isValidId(explanationId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(explanationId) &&
+        incoming().keys().hasAll(['sectionId','actId','simplifiedEnglish','verificationStatus','status','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['sectionId','actId','simplifiedEnglish','editorialNote','verificationStatus','status','createdAt','updatedAt']) &&
+        isValidLegalExplanation(incoming());
+      allow update: if isAdmin() && isValidId(explanationId) && isValidLegalExplanation(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['simplifiedEnglish','editorialNote','verificationStatus','status','updatedAt']);
+      allow delete: if isAdmin() && isValidId(explanationId);
+    }
+
+    match /legal_bengali_explanations/{bengaliId} {
+      allow get: if isValidId(bengaliId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(bengaliId) &&
+        incoming().keys().hasAll(['sectionId','actId','bengaliExplanation','verificationStatus','status','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['sectionId','actId','bengaliExplanation','translatorNote','verificationStatus','status','createdAt','updatedAt']) &&
+        isValidLegalBengaliExplanation(incoming());
+      allow update: if isAdmin() && isValidId(bengaliId) && isValidLegalBengaliExplanation(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['bengaliExplanation','translatorNote','verificationStatus','status','updatedAt']);
+      allow delete: if isAdmin() && isValidId(bengaliId);
+    }
+
+    match /legal_mappings/{mappingId} {
+      allow get: if isValidId(mappingId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(mappingId) &&
+        incoming().keys().hasAll(['pairType','oldActId','newActId','changeType','relationCardinality','changeExplanationEn','verificationStatus','status','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['pairType','oldActId','oldSectionNumber','oldSectionId','oldProvisionSummary','newActId','newSectionNumber','newSectionId','newProvisionSummary','changeType','relationCardinality','changeExplanationEn','changeExplanationBn','punishmentProcedureChanges','verificationStatus','status','createdAt','updatedAt']) &&
+        isValidLegalMapping(incoming());
+      allow update: if isAdmin() && isValidId(mappingId) && isValidLegalMapping(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['oldSectionNumber','oldSectionId','oldProvisionSummary','newSectionNumber','newSectionId','newProvisionSummary','changeType','relationCardinality','changeExplanationEn','changeExplanationBn','punishmentProcedureChanges','verificationStatus','status','updatedAt']);
+      allow delete: if isAdmin() && isValidId(mappingId);
+    }
+
+    match /legal_judgments/{judgmentId} {
+      allow get: if isValidId(judgmentId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(judgmentId) &&
+        incoming().keys().hasAll(['caseName','citation','courtName','judgmentDate','lawEra','facts','decision','ratioPrinciple','verificationStatus','status','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['caseName','citation','courtName','judgmentDate','caseNumber','lawEra','relatedActCodes','relatedSectionIds','facts','legalIssues','decision','ratioPrinciple','ratioPrincipleBn','relevantParagraphs','officialSourceUrl','verificationStatus','status','createdAt','updatedAt']) &&
+        isValidLegalJudgment(incoming());
+      allow update: if isAdmin() && isValidId(judgmentId) && isValidLegalJudgment(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['caseName','citation','courtName','judgmentDate','caseNumber','lawEra','relatedActCodes','relatedSectionIds','facts','legalIssues','decision','ratioPrinciple','ratioPrincipleBn','relevantParagraphs','officialSourceUrl','verificationStatus','status','updatedAt']);
+      allow delete: if isAdmin() && isValidId(judgmentId);
+    }
+
+    match /legal_amendments/{amendmentId} {
+      allow get: if isValidId(amendmentId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(amendmentId) &&
+        incoming().keys().hasAll(['actId','amendmentTitle','amendmentDate','summary','status','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['actId','sectionId','amendmentTitle','amendmentDate','gazetteRef','summary','sourceUrl','status','createdAt','updatedAt']) &&
+        isValidLegalAmendment(incoming());
+      allow update: if isAdmin() && isValidId(amendmentId) && isValidLegalAmendment(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['sectionId','amendmentTitle','amendmentDate','gazetteRef','summary','sourceUrl','status','updatedAt']);
+      allow delete: if isAdmin() && isValidId(amendmentId);
+    }
+
+    match /legal_official_sources/{sourceId} {
+      allow get: if isValidId(sourceId) && (isAdmin() || (isSignedIn() && existing().status == 'published'));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status == 'published');
+      allow create: if isAdmin() && isValidId(sourceId) &&
+        incoming().keys().hasAll(['sourceName','sourceType','url','lastVerifiedDate','status','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['actId','sectionId','sourceName','sourceType','url','referenceNote','lastVerifiedDate','status','createdAt','updatedAt']) &&
+        isValidLegalOfficialSource(incoming());
+      allow update: if isAdmin() && isValidId(sourceId) && isValidLegalOfficialSource(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['actId','sectionId','sourceName','sourceType','url','referenceNote','lastVerifiedDate','status','updatedAt']);
+      allow delete: if isAdmin() && isValidId(sourceId);
+    }
+
+    // --- ADMIN-ONLY AUDIT, VERIFICATION & STAGED IMPORT JOBS ---
+    match /legal_verification_records/{recordId} {
+      allow get: if isAdmin() && isValidId(recordId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(recordId) &&
+        incoming().keys().hasAll(['targetCollection','targetId','verificationStatus','verifiedByEmail','verifiedDate','createdAt']) &&
+        incoming().keys().hasOnly(['targetCollection','targetId','verificationStatus','verifiedByEmail','verifiedDate','sourceUrl','note','createdAt']) &&
+        isValidVerificationRecord(incoming());
+      allow update, delete: if false;
+    }
+
+    match /legal_audit_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) &&
+        incoming().keys().hasAll(['actorUid','actorEmail','action','targetCollection','targetId','summary','createdAt']) &&
+        incoming().keys().hasOnly(['actorUid','actorEmail','action','targetCollection','targetId','summary','version','createdAt']) &&
+        isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    match /legal_import_jobs/{jobId} {
+      allow get: if isAdmin() && isValidId(jobId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(jobId) &&
+        incoming().keys().hasAll(['actorUid','sourceLabel','totalRecords','processedRecords','failedRecords','jobStatus','createdAt','updatedAt']) &&
+        incoming().keys().hasOnly(['actorUid','sourceLabel','actId','totalRecords','processedRecords','failedRecords','jobStatus','errorNote','createdAt','updatedAt']) &&
+        isValidImportJob(incoming());
+      allow update: if isAdmin() && isValidId(jobId) && isValidImportJob(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().actorUid == existing().actorUid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['processedRecords','failedRecords','jobStatus','errorNote','updatedAt']);
+      allow delete: if isAdmin() && isValidId(jobId);
+    }
+  }
+}

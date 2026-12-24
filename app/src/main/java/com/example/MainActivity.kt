@@ -74,6 +74,7 @@ import com.example.ui.components.AddNoteDialog
 import com.example.ui.components.ScanCasePickerDialog
 import com.example.ui.components.ScanUploadSource
 import com.example.ui.components.WhatsNewDialog
+import com.example.domain.library.CriminalLawSubsection
 import com.example.domain.library.DraftCategory
 import com.example.ui.screens.AddCaseScreen
 import com.example.ui.screens.AgeCalculatorScreen
@@ -92,6 +93,7 @@ import com.example.ui.screens.library.DraftBuilderScreen
 import com.example.ui.screens.library.IndianLawDirectoryScreen
 import com.example.ui.screens.library.LawBooksScreen
 import com.example.ui.screens.library.LawCodeLibraryScreen
+import com.example.ui.screens.library.criminal.CriminalLawHubScreen
 import com.example.ui.theme.AdvocateDeskTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.credentials.CredentialManager
@@ -124,6 +126,7 @@ private sealed class AppSubRoute {
     data object LibraryNotary : AppSubRoute()
     data object LibraryConstitution : AppSubRoute()
     data object LibraryDirectory : AppSubRoute()
+    data class LibraryCriminal(val subsection: CriminalLawSubsection) : AppSubRoute()
     data class CaseDetail(val caseId: String) : AppSubRoute()
     data class EditCase(val caseId: String) : AppSubRoute()
 }
@@ -531,7 +534,8 @@ private fun AdvocateDeskMainShell(
                 AppSubRoute.LibraryVakalatnama,
                 AppSubRoute.LibraryNotary,
                 AppSubRoute.LibraryConstitution,
-                AppSubRoute.LibraryDirectory -> AppSubRoute.AdvocateLibrary
+                AppSubRoute.LibraryDirectory,
+                is AppSubRoute.LibraryCriminal -> AppSubRoute.AdvocateLibrary
                 else -> AppSubRoute.None
             }
         }
@@ -687,6 +691,7 @@ private fun AdvocateDeskMainShell(
                     onOpenNotary = { subRoute = AppSubRoute.LibraryNotary },
                     onOpenConstitution = { subRoute = AppSubRoute.LibraryConstitution },
                     onOpenDirectory = { subRoute = AppSubRoute.LibraryDirectory },
+                    onOpenCriminalSubsection = { sub -> subRoute = AppSubRoute.LibraryCriminal(sub) },
                 )
             }
             AppSubRoute.LibraryNewLaws -> {
@@ -738,6 +743,12 @@ private fun AdvocateDeskMainShell(
                 IndianLawDirectoryScreen(
                     isDarkMode = state.settings.darkMode,
                     onToggleDarkMode = { viewModel.setDarkMode(!state.settings.darkMode) },
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            is AppSubRoute.LibraryCriminal -> {
+                CriminalLawHubScreen(
+                    initialSubsection = route.subsection,
                     onBack = { subRoute = AppSubRoute.AdvocateLibrary },
                 )
             }
