@@ -9,13 +9,15 @@ import org.junit.Test
 class IndiaCourtDirectoryTest {
 
     @Test
-    fun `year dropdown covers 2000 to 2050 inclusive`() {
-        assertEquals(51, IndiaCourtDirectory.years.size)
+    fun `year dropdown covers 2000 to 2100 inclusive`() {
+        assertEquals(101, IndiaCourtDirectory.years.size)
         assertEquals("2000", IndiaCourtDirectory.years.first())
-        assertEquals("2050", IndiaCourtDirectory.years.last())
+        assertEquals("2100", IndiaCourtDirectory.years.last())
         assertTrue(IndiaCourtDirectory.years.contains("2026"))
+        assertTrue(IndiaCourtDirectory.years.contains("2050"))
+        assertTrue(IndiaCourtDirectory.years.contains("2100"))
         assertFalse(IndiaCourtDirectory.years.contains("1999"))
-        assertFalse(IndiaCourtDirectory.years.contains("2051"))
+        assertFalse(IndiaCourtDirectory.years.contains("2101"))
     }
 
     @Test

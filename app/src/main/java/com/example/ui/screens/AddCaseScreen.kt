@@ -133,7 +133,7 @@ private class AddCaseFormHolder(
     var caseNumber by mutableStateOf(existingCase?.caseNumber.orEmpty())
     var selectedYear by mutableStateOf(
         existingCase?.caseYear?.takeIf { it.isNotBlank() }
-            ?: AppDate.currentYear().coerceIn(2000, 2050).toString()
+            ?: AppDate.currentYear().coerceIn(2000, 2100).toString()
     )
 
     var primaryMobile by mutableStateOf(existingCase?.primaryMobile.orEmpty())

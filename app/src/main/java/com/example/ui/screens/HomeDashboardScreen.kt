@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Event
@@ -58,6 +59,7 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.data.local.entity.CaseEntity
 import com.example.data.local.entity.HearingEntity
 import com.example.data.local.entity.TaskEntity
+import com.example.domain.BengaliCalendarEngine
 import com.example.domain.ClashDetector
 import com.example.domain.IndiaCourtDirectory
 import com.example.ui.ChamberDashboardData
@@ -87,6 +89,8 @@ fun HomeDashboardScreen(
     onOpenDiary: () -> Unit,
     onToggleTask: (TaskEntity) -> Unit,
     onAddTask: (title: String, dueDate: String) -> Unit = { _, _ -> },
+    onOpenBengaliCalendar: () -> Unit = {},
+    onOpenAgeCalculator: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -217,6 +221,127 @@ fun HomeDashboardScreen(
                         onClick = onOpenAddAppointment,
                         testTag = "quick_add_appointment",
                     )
+                }
+            }
+        }
+
+        // Calendar (1900–2100) & Age Calculator Tool Cards on Home Page
+        item {
+            val todayDetails = remember(todayDate) { BengaliCalendarEngine.getDayDetails(todayDate) }
+            val calendarSubtext = remember(todayDetails) {
+                todayDetails.events.firstOrNull()?.titleEn
+                    ?: "${todayDetails.tithi.pakshaEn} ${todayDetails.tithi.nameEn}"
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                ElevatedCard(
+                    onClick = onOpenBengaliCalendar,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_bengali_calendar_card"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.CalendarMonth,
+                                    contentDescription = "Bengali and English Calendar",
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(8.dp).size(20.dp),
+                                )
+                            }
+                            Text(
+                                text = "Calendar",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = todayDetails.bengaliDate.formattedBn(),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "1900–2100 • $calendarSubtext",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                ElevatedCard(
+                    onClick = onOpenAgeCalculator,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("home_age_calculator_card"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Cake,
+                                    contentDescription = "Age Calculator",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(8.dp).size(20.dp),
+                                )
+                            }
+                            Text(
+                                text = "Age Calc",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = "বয়স ক্যালকুলেটর",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.secondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Exact age & 18/21/60 yrs",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

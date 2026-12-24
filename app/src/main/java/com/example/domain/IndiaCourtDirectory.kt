@@ -2,13 +2,13 @@ package com.example.domain
 
 /**
  * Offline directory of Indian States/UTs, state-wise districts, district-wise courts,
- * case types, and registration years (2000-2050) for AdvocateDesk's Add Case workflow.
+ * case types, and registration years (2000-2100) for AdvocateDesk's Add Case workflow.
  */
 object IndiaCourtDirectory {
 
     const val OTHER_OPTION = "Other (Type Manually)"
 
-    val years: List<String> = (2000..2050).map { it.toString() }
+    val years: List<String> = (2000..2100).map { it.toString() }
 
     val stateDistricts: Map<String, List<String>> = linkedMapOf(
         "Andhra Pradesh" to listOf(

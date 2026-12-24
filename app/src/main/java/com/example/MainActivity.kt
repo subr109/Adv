@@ -75,7 +75,9 @@ import com.example.ui.components.ScanCasePickerDialog
 import com.example.ui.components.ScanUploadSource
 import com.example.ui.components.WhatsNewDialog
 import com.example.ui.screens.AddCaseScreen
+import com.example.ui.screens.AgeCalculatorScreen
 import com.example.ui.screens.AppLockScreen
+import com.example.ui.screens.BengaliCalendarScreen
 import com.example.ui.screens.CaseDetailScreen
 import com.example.ui.screens.CasesListScreen
 import com.example.ui.screens.ClientsScreen
@@ -106,6 +108,8 @@ private enum class MainTab { HOME, CASES, DIARY, CLIENTS, SETTINGS }
 private sealed class AppSubRoute {
     data object None : AppSubRoute()
     data object AddCase : AppSubRoute()
+    data object BengaliCalendar : AppSubRoute()
+    data object AgeCalculator : AppSubRoute()
     data class CaseDetail(val caseId: String) : AppSubRoute()
     data class EditCase(val caseId: String) : AppSubRoute()
 }
@@ -642,6 +646,16 @@ private fun AdvocateDeskMainShell(
                     onScheduleReminders = viewModel::scheduleRemindersForHearing,
                 )
             }
+            AppSubRoute.BengaliCalendar -> {
+                BengaliCalendarScreen(
+                    onBack = { subRoute = AppSubRoute.None },
+                )
+            }
+            AppSubRoute.AgeCalculator -> {
+                AgeCalculatorScreen(
+                    onBack = { subRoute = AppSubRoute.None },
+                )
+            }
             AppSubRoute.None -> Unit
         }
         return
@@ -722,6 +736,8 @@ private fun AdvocateDeskMainShell(
                             onOpenDiary = { activeTab = MainTab.DIARY },
                             onToggleTask = viewModel::toggleTask,
                             onAddTask = { title, dueDate -> viewModel.addQuickTask(null, title, dueDate) },
+                            onOpenBengaliCalendar = { subRoute = AppSubRoute.BengaliCalendar },
+                            onOpenAgeCalculator = { subRoute = AppSubRoute.AgeCalculator },
                         )
                         MainTab.CASES -> CasesListScreen(
                             cases = state.cases,
