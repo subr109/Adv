@@ -195,6 +195,9 @@ interface TaskAndReminderDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReminder(reminder: ReminderEntity)
 
+    @Query("DELETE FROM reminders WHERE chamber_id = :chamberId AND case_id = :caseId AND offset_type = 'TWO_DAYS_BEFORE' AND channel = 'WHATSAPP' AND is_fired = 0")
+    suspend fun deleteAutoTwoDayWhatsAppRemindersForCase(chamberId: String, caseId: String)
+
     @Query("SELECT * FROM audit_logs WHERE chamber_id = :chamberId AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 100")
     fun observeAuditLogs(chamberId: String): Flow<List<AuditLogEntity>>
 

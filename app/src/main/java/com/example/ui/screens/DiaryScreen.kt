@@ -86,23 +86,37 @@ fun DiaryScreen(
     var reminderTargetHearing by remember { mutableStateOf<HearingEntity?>(null) }
 
     val caseMap = remember(cases) { cases.associateBy { it.id } }
-    val clashDates = remember(clashes) { clashes.map { it.date }.toSet() }
-    val hearingDates = remember(hearings) { hearings.map { it.hearingDate }.toSet() }
+    // Only show calendar dot indicators on active scheduled dates: when a case's nextHearingDate
+    // changes, superseded historical rows on the old date will NOT leave a stale dot behind.
+    val activeHearings = remember(hearings, caseMap) {
+        hearings.filter { h ->
+            if (h.isPersonalAppointment || h.caseId == null) {
+                true
+            } else {
+                val linked = caseMap[h.caseId]
+                linked == null || linked.nextHearingDate.isBlank() || h.hearingDate == linked.nextHearingDate
+            }
+        }
+    }
+    val hearingDates = remember(activeHearings) { activeHearings.map { it.hearingDate }.toSet() }
+    val clashDates = remember(clashes, hearingDates) {
+        clashes.map { it.date }.filter { it in hearingDates }.toSet()
+    }
 
-    val visibleHearings = remember(hearings, viewMode, selectedDate) {
+    val visibleHearings = remember(activeHearings, viewMode, selectedDate) {
         when (viewMode) {
-            DiaryViewMode.DAY -> hearings.filter { it.hearingDate == selectedDate.toIsoString() }
+            DiaryViewMode.DAY -> activeHearings.filter { it.hearingDate == selectedDate.toIsoString() }
             DiaryViewMode.WEEK -> {
                 val startOfWeek = selectedDate.startOfWeekMonday()
                 val endOfWeek = startOfWeek.plusDays(6)
-                hearings.filter {
+                activeHearings.filter {
                     val d = AppDate.parseIso(it.hearingDate)
                     d != null && d >= startOfWeek && d <= endOfWeek
                 }
             }
             DiaryViewMode.MONTH -> {
                 val ymKey = selectedDate.toYearMonthKey()
-                hearings.filter { it.hearingDate.startsWith(ymKey) }
+                activeHearings.filter { it.hearingDate.startsWith(ymKey) }
             }
         }
     }
@@ -150,10 +164,10 @@ fun DiaryScreen(
                     }
                     TextButton(onClick = { selectedDate = AppDate.today() }) {
                         val headerText = when (viewMode) {
-                            DiaryViewMode.DAY -> selectedDate.toIsoString()
+                            DiaryViewMode.DAY -> AppDate.formatIsoToDisplay(selectedDate.toIsoString())
                             DiaryViewMode.WEEK -> {
                                 val s = selectedDate.startOfWeekMonday()
-                                "$s — ${s.plusDays(6)}"
+                                "${s.toDisplayString()} — ${s.plusDays(6).toDisplayString()}"
                             }
                             DiaryViewMode.MONTH -> "${selectedDate.monthDisplayName(Locale.getDefault())} ${selectedDate.year}"
                         }
@@ -189,8 +203,8 @@ fun DiaryScreen(
 
             // Clash Banner
             val relevantClashes = clashes.filter { clash ->
-                when (viewMode) {
-                    DiaryViewMode.DAY -> clash.date == selectedDate.toString()
+                clash.date in clashDates && when (viewMode) {
+                    DiaryViewMode.DAY -> clash.date == selectedDate.toIsoString()
                     else -> visibleHearings.any { it.hearingDate == clash.date }
                 }
             }
@@ -325,7 +339,8 @@ private fun MonthGridCard(
                                         if (isSelected) MaterialTheme.colorScheme.primaryContainer
                                         else MaterialTheme.colorScheme.surface
                                     )
-                                    .clickable { onSelectDate(date) },
+                                    .clickable { onSelectDate(date) }
+                                    .testTag("diary_day_$dateStr"),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -341,6 +356,7 @@ private fun MonthGridCard(
                                                 .size(6.dp)
                                                 .clip(CircleShape)
                                                 .background(if (hasClash) ClashAlertFg else MaterialTheme.colorScheme.primary)
+                                                .testTag("diary_dot_$dateStr")
                                         )
                                     }
                                 }

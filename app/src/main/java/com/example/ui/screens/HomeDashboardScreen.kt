@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Cake
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -69,7 +71,9 @@ import com.example.ui.components.ClashAlertCard
 import com.example.ui.components.CnrMonospaceChip
 import com.example.ui.components.EmptyStateCard
 import com.example.core.util.AppDate
+import com.example.notifications.WhatsAppHearingReminderHelper
 import com.example.ui.components.SectionHeader
+import com.example.ui.theme.WhatsAppEmerald
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
@@ -100,8 +104,15 @@ fun HomeDashboardScreen(
     val todayDate = remember(state.todayIso) { AppDate.parseIso(state.todayIso) ?: AppDate.today() }
     val today = remember(todayDate) { todayDate.toIsoString() }
     var showAddTaskDialog by remember { mutableStateOf(false) }
-    val todayHearings = state.hearings.filter { it.hearingDate == today }
-    val upcomingHearings = state.hearings.filter { it.hearingDate > today }.take(5)
+    val caseMap = state.cases.associateBy { it.id }
+    val todayHearings = remember(state.hearings, caseMap, today) {
+        state.hearings.filter { h ->
+            h.hearingDate == today && (
+                h.isPersonalAppointment || h.caseId == null ||
+                    caseMap[h.caseId]?.nextHearingDate.let { it.isNullOrBlank() || it == h.hearingDate }
+                )
+        }
+    }
     val activeTasks = remember(state.tasks, today) {
         state.tasks
             .filter { it.dueDate.isBlank() || it.dueDate >= today }
@@ -109,7 +120,17 @@ fun HomeDashboardScreen(
     }
     val pendingTasks = activeTasks.filter { !it.isCompleted }
     val exactCaseCount = remember(state.cases) { state.cases.distinctBy { it.id }.size }
-    val caseMap = state.cases.associateBy { it.id }
+    val clientMap = remember(state.clients) { state.clients.associateBy { it.id } }
+    val dueWhatsAppCases = remember(state.cases, today) {
+        state.cases
+            .filter {
+                it.status.equals("PENDING", ignoreCase = true) &&
+                    it.nextHearingDate.isNotBlank() &&
+                    (WhatsAppHearingReminderHelper.daysUntilHearing(it.nextHearingDate, today) ?: -1) in 0..2
+            }
+            .sortedBy { it.nextHearingDate }
+            .take(5)
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -184,6 +205,115 @@ fun HomeDashboardScreen(
         if (state.clashes.isNotEmpty()) {
             item {
                 ClashAlertCard(clashes = state.clashes, onClick = onOpenDiary)
+            }
+        }
+
+        // Auto 2-Day WhatsApp Hearing Notice Alerts
+        if (state.settings.waAutoReminderEnabled && dueWhatsAppCases.isNotEmpty()) {
+            item {
+                ElevatedCard(
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_wa_alerts_card"),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Chat,
+                                contentDescription = null,
+                                tint = WhatsAppEmerald,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "WhatsApp Hearing Alerts",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = "Upcoming hearings due within 2 days — tap Send to open pre-filled notice",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        dueWhatsAppCases.forEach { cs ->
+                            val daysLeft = WhatsAppHearingReminderHelper.daysUntilHearing(cs.nextHearingDate, today) ?: 0
+                            val badgeLabel = when (daysLeft) {
+                                0 -> "Today"
+                                1 -> "Tomorrow"
+                                else -> "In $daysLeft days"
+                            }
+                            val linkedClient = cs.clientId?.let { clientMap[it] }
+                            val targetHearing = state.hearings.firstOrNull {
+                                it.caseId == cs.id && it.hearingDate == cs.nextHearingDate
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onOpenCase(cs.id) },
+                                ) {
+                                    Text(
+                                        text = cs.caseTitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "$badgeLabel • ${AppDate.formatIsoToDisplay(cs.nextHearingDate)} • ${cs.courtName.ifBlank { "Court" }}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        val phone = WhatsAppHearingReminderHelper.resolveClientWhatsAppPhone(cs, linkedClient)
+                                        val msg = WhatsAppHearingReminderHelper.buildMessageForCase(
+                                            caseEntity = cs,
+                                            client = linkedClient,
+                                            hearing = targetHearing,
+                                            advocateName = state.currentUser?.fullName.orEmpty(),
+                                            defaultTimeText = state.settings.waDefaultHearingTime,
+                                            template = state.settings.waReminderTemplate,
+                                        )
+                                        WhatsAppHearingReminderHelper.openWhatsApp(
+                                            context = context,
+                                            phone = phone,
+                                            message = msg,
+                                            appPreference = state.settings.waAppPreference,
+                                        )
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = WhatsAppEmerald,
+                                        contentColor = Color.White,
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("home_wa_send_${cs.id}"),
+                                ) {
+                                    Text("Send", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -396,41 +526,7 @@ fun HomeDashboardScreen(
             }
         }
 
-        // Today's Hearings
-        item {
-            SectionHeader(
-                title = "${strings.todayHearings} (${todayDate.toDisplayString()})",
-                actionLabel = strings.navDiary,
-                onAction = onOpenDiary,
-            )
-        }
-        if (todayHearings.isEmpty()) {
-            item {
-                EmptyStateCard(icon = Icons.Filled.Gavel, message = strings.noHearingsToday)
-            }
-        } else {
-            items(todayHearings, key = { it.id }) { hearing ->
-                HearingCardItem(
-                    hearing = hearing,
-                    linkedCase = hearing.caseId?.let { caseMap[it] },
-                    onClick = { hearing.caseId?.let(onOpenCase) },
-                )
-            }
-        }
-
-        // Next Hearings
-        if (upcomingHearings.isNotEmpty()) {
-            item {
-                SectionHeader(title = strings.upcomingHearings)
-            }
-            items(upcomingHearings, key = { it.id }) { hearing ->
-                HearingCardItem(
-                    hearing = hearing,
-                    linkedCase = hearing.caseId?.let { caseMap[it] },
-                    onClick = { hearing.caseId?.let(onOpenCase) },
-                )
-            }
-        }
+        // Hearings are now shown in the dedicated Hearings tab instead of Home page.
 
         // Pending Tasks (date-wise; past-date tasks auto-delete)
         item {

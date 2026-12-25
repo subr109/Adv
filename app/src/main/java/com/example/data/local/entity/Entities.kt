@@ -30,6 +30,7 @@ enum class CourtDataSource(val label: String) {
 }
 
 enum class ReminderOffsetType(val label: String, val defaultHour: Int) {
+    TWO_DAYS_BEFORE("2 days before", 9),
     ONE_DAY_BEFORE("1 day before", 19),
     MORNING_OF("Morning of hearing", 8),
     ONE_HOUR_BEFORE("1 hour before", 9),

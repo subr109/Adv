@@ -18,9 +18,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -28,9 +32,11 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +65,8 @@ fun CasesListScreen(
     documentCountsByCase: Map<String, Int> = emptyMap(),
     onOpenCase: (String) -> Unit,
     onOpenAddCase: () -> Unit,
+    onExportCasePdf: (CaseEntity) -> Unit = {},
+    onExportAllCasesPdf: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -108,9 +116,38 @@ fun CasesListScreen(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp)
                     .testTag("cases_search_input"),
             )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${filteredCases.size} case${if (filteredCases.size == 1) "" else "s"}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onExportAllCasesPdf,
+                    enabled = cases.isNotEmpty(),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("export_all_cases_pdf_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PictureAsPdf,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Export All Cases PDF", maxLines = 1)
+                }
+            }
 
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
@@ -179,6 +216,7 @@ fun CasesListScreen(
                             clientPhone = linkedClient?.phone,
                             documentCount = documentCountsByCase[cs.id] ?: 0,
                             onCall = placeDirectCall,
+                            onDownloadPdf = { onExportCasePdf(cs) },
                             onClick = { onOpenCase(cs.id) },
                         )
                     }
@@ -205,6 +243,7 @@ private fun CaseCardRow(
     clientPhone: String?,
     documentCount: Int,
     onCall: (String) -> Unit,
+    onDownloadPdf: () -> Unit,
     onClick: () -> Unit,
 ) {
     val callableNumber = remember(caseEntity.primaryMobile, caseEntity.secondaryMobile, clientPhone) {
@@ -240,6 +279,17 @@ private fun CaseCardRow(
                 CnrMonospaceChip(cnr = refBadge)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CaseStatusBadge(statusName = caseEntity.status)
+                    IconButton(
+                        onClick = onDownloadPdf,
+                        modifier = Modifier.testTag("case_card_pdf_${caseEntity.id}"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PictureAsPdf,
+                            contentDescription = "Download case PDF",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                     if (callableNumber.isNotBlank()) {
                         IconButton(
                             onClick = { onCall(callableNumber) },
@@ -331,3 +381,66 @@ private fun CaseCardRow(
         }
     }
 }
+
+@Composable
+fun PdfReadyActionDialog(
+    title: String,
+    fileName: String,
+    onSaveToDevice: () -> Unit,
+    onSharePdf: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.PictureAsPdf,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "PDF ready: $fileName",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    text = "Choose whether to save this PDF to your device or share/open it in a PDF viewer.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onSharePdf,
+                    modifier = Modifier.height(48.dp).testTag("pdf_dialog_share_btn"),
+                ) {
+                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Share")
+                }
+                Button(
+                    onClick = onSaveToDevice,
+                    modifier = Modifier.height(48.dp).testTag("pdf_dialog_save_btn"),
+                ) {
+                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Save")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.height(48.dp),
+            ) {
+                Text("Close")
+            }
+        },
+    )
+}
+

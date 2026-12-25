@@ -222,7 +222,7 @@ object LawBooksData {
                 hi = "सुनहरे नियम: (1) तिथियों का कालानुक्रम (dd/mm/yyyy) पहले तैयार रखें। (2) अभिवचनों में केवल महत्वपूर्ण तथ्य लिखें। (3) जिरह में छोटे सूचक प्रश्न पूछें। (4) दाखिल करने से पूर्व परिसीमा, क्षेत्राधिकार व कोर्ट फीस जांचें।",
             ),
         ),
-    )
+    ) + LawBooksExtraPart1.chapters + LawBooksExtraPart2.chapters
 
     fun search(query: String, category: String? = null): List<LawBookChapter> {
         val q = query.trim().lowercase()

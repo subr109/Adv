@@ -8,9 +8,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.i18n.AppLanguage
 import com.example.data.local.entity.NotificationChannelType
+import com.example.notifications.WhatsAppAppPreference
+import com.example.notifications.WhatsAppHearingReminderHelper
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
@@ -40,6 +43,11 @@ data class AppSettingsState(
     val isLoggedOut: Boolean = false,
     val loginIdentifier: String = "",
     val loginDisplayName: String = "",
+    val waAutoReminderEnabled: Boolean = true,
+    val waAppPreference: WhatsAppAppPreference = WhatsAppAppPreference.AUTO,
+    val waDefaultHearingTime: String = WhatsAppHearingReminderHelper.DEFAULT_TIME_TEXT,
+    val waReminderTemplate: String = WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE,
+    val bookmarkedNewsIds: Set<String> = emptySet(),
 ) {
     val isAppLockEnabled: Boolean get() = pinHash.isNotEmpty()
     val isGoogleDriveConnected: Boolean get() = driveSyncEnabled && googleAccountEmail.isNotBlank()
@@ -76,6 +84,11 @@ class ChamberPreferences(private val context: Context) {
         val IS_LOGGED_OUT = booleanPreferencesKey("is_logged_out")
         val LOGIN_IDENTIFIER = stringPreferencesKey("login_identifier")
         val LOGIN_DISPLAY_NAME = stringPreferencesKey("login_display_name")
+        val WA_AUTO_REMINDER_ENABLED = booleanPreferencesKey("wa_auto_reminder_enabled")
+        val WA_APP_PREFERENCE = stringPreferencesKey("wa_app_preference")
+        val WA_DEFAULT_HEARING_TIME = stringPreferencesKey("wa_default_hearing_time")
+        val WA_REMINDER_TEMPLATE = stringPreferencesKey("wa_reminder_template")
+        val NEWS_BOOKMARKS = stringSetPreferencesKey("news_bookmarks")
     }
 
     val settingsFlow: Flow<AppSettingsState> = context.dataStore.data.map { prefs ->
@@ -104,6 +117,17 @@ class ChamberPreferences(private val context: Context) {
             isLoggedOut = prefs[Keys.IS_LOGGED_OUT] ?: false,
             loginIdentifier = prefs[Keys.LOGIN_IDENTIFIER] ?: "",
             loginDisplayName = prefs[Keys.LOGIN_DISPLAY_NAME] ?: "",
+            waAutoReminderEnabled = prefs[Keys.WA_AUTO_REMINDER_ENABLED] ?: true,
+            waAppPreference = prefs[Keys.WA_APP_PREFERENCE]?.let {
+                runCatching { WhatsAppAppPreference.valueOf(it) }.getOrNull()
+            } ?: WhatsAppAppPreference.AUTO,
+            waDefaultHearingTime = prefs[Keys.WA_DEFAULT_HEARING_TIME]?.ifBlank {
+                WhatsAppHearingReminderHelper.DEFAULT_TIME_TEXT
+            } ?: WhatsAppHearingReminderHelper.DEFAULT_TIME_TEXT,
+            waReminderTemplate = prefs[Keys.WA_REMINDER_TEMPLATE]?.ifBlank {
+                WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE
+            } ?: WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE,
+            bookmarkedNewsIds = prefs[Keys.NEWS_BOOKMARKS] ?: emptySet(),
         )
     }
 
@@ -240,6 +264,36 @@ class ChamberPreferences(private val context: Context) {
 
     suspend fun setEscalationChannel(channel: NotificationChannelType) {
         context.dataStore.edit { it[Keys.ESCALATION_CHANNEL] = channel.name }
+    }
+
+    suspend fun setWaAutoReminderEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.WA_AUTO_REMINDER_ENABLED] = enabled }
+    }
+
+    suspend fun setWaAppPreference(preference: WhatsAppAppPreference) {
+        context.dataStore.edit { it[Keys.WA_APP_PREFERENCE] = preference.name }
+    }
+
+    suspend fun setWaDefaultHearingTime(timeText: String) {
+        context.dataStore.edit {
+            it[Keys.WA_DEFAULT_HEARING_TIME] = timeText.trim().ifBlank { WhatsAppHearingReminderHelper.DEFAULT_TIME_TEXT }
+        }
+    }
+
+    suspend fun setWaReminderTemplate(template: String) {
+        context.dataStore.edit {
+            it[Keys.WA_REMINDER_TEMPLATE] = template.trim().ifBlank { WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE }
+        }
+    }
+
+    suspend fun toggleNewsBookmark(articleId: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.NEWS_BOOKMARKS]?.toMutableSet() ?: mutableSetOf()
+            if (!current.add(articleId)) {
+                current.remove(articleId)
+            }
+            prefs[Keys.NEWS_BOOKMARKS] = current
+        }
     }
 
     suspend fun setThirdPartyApiConfig(enabled: Boolean, baseUrl: String, apiKey: String) {

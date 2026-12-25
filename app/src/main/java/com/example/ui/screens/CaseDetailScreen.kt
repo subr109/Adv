@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +78,8 @@ import com.example.data.local.entity.OrderEntity
 import com.example.data.local.entity.ReminderOffsetType
 import com.example.documents.PdfScannerHelper
 import com.example.domain.IndiaCourtDirectory
+import com.example.notifications.WhatsAppAppPreference
+import com.example.notifications.WhatsAppHearingReminderHelper
 import com.example.ui.components.AddNextHearingDialog
 import com.example.ui.components.AddNoteDialog
 import com.example.ui.components.CaseStatusBadge
@@ -82,6 +87,7 @@ import com.example.ui.components.CnrMonospaceChip
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ReminderConfigDialog
 import com.example.ui.components.rememberDirectCaller
+import com.example.ui.theme.WhatsAppEmerald
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,6 +119,12 @@ fun CaseDetailScreen(
     onOpenDocument: (DocumentEntity) -> Unit,
     onDeleteDocument: (String) -> Unit,
     onScheduleReminders: (HearingEntity, List<ReminderOffsetType>, NotificationChannelType) -> Unit,
+    advocateName: String = "",
+    waDefaultTime: String = WhatsAppHearingReminderHelper.DEFAULT_TIME_TEXT,
+    waTemplate: String = WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE,
+    waAppPreference: WhatsAppAppPreference = WhatsAppAppPreference.AUTO,
+    waAutoReminderEnabled: Boolean = true,
+    onExportPdf: (() -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -124,6 +136,7 @@ fun CaseDetailScreen(
     var showAddNote by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
     var showNextHearingDialog by remember { mutableStateOf(false) }
+    var showWhatsAppPreviewDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var docSearch by remember { mutableStateOf("") }
     var selectedDocFolder by remember { mutableStateOf(PdfScannerHelper.DEFAULT_FOLDERS.first()) }
@@ -289,6 +302,41 @@ fun CaseDetailScreen(
                                 Icon(Icons.Filled.EventRepeat, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(strings.addNextHearingDate, maxLines = 1)
+                            }
+                            Button(
+                                onClick = { showWhatsAppPreviewDialog = true },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = WhatsAppEmerald,
+                                    contentColor = Color.White,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("case_info_whatsapp_btn"),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Send WhatsApp Hearing Notice", maxLines = 1)
+                            }
+                            if (waAutoReminderEnabled && caseEntity.nextHearingDate.isNotBlank()) {
+                                Text(
+                                    text = "Auto 2-day WhatsApp alert enabled (09:00 AM before hearing)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WhatsAppEmerald,
+                                )
+                            }
+                            if (onExportPdf != null) {
+                                OutlinedButton(
+                                    onClick = onExportPdf,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("case_info_pdf_btn"),
+                                ) {
+                                    Icon(Icons.Filled.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Download Case PDF", maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -654,6 +702,94 @@ fun CaseDetailScreen(
             onConfirm = { nextDate, startMins, courtName, courtNo, judge, purpose, business ->
                 onAddNextHearing(nextDate, startMins, courtName, courtNo, judge, purpose, business)
                 showNextHearingDialog = false
+            },
+        )
+    }
+
+    if (showWhatsAppPreviewDialog && caseEntity != null) {
+        val targetHearing = remember(hearings, caseEntity.nextHearingDate) {
+            hearings.firstOrNull { it.hearingDate == caseEntity.nextHearingDate } ?: hearings.firstOrNull()
+        }
+        val waPhone = remember(caseEntity, client) {
+            WhatsAppHearingReminderHelper.resolveClientWhatsAppPhone(caseEntity, client)
+        }
+        val normalizedPhone = remember(waPhone) {
+            WhatsAppHearingReminderHelper.normalizeWhatsAppPhone(waPhone)
+        }
+        val initialMessage = remember(caseEntity, client, targetHearing, advocateName, waDefaultTime, waTemplate) {
+            WhatsAppHearingReminderHelper.buildMessageForCase(
+                caseEntity = caseEntity,
+                client = client,
+                hearing = targetHearing,
+                advocateName = advocateName,
+                defaultTimeText = waDefaultTime,
+                template = waTemplate,
+            )
+        }
+        var messageText by remember(initialMessage) { mutableStateOf(initialMessage) }
+
+        AlertDialog(
+            onDismissRequest = { showWhatsAppPreviewDialog = false },
+            title = { Text("WhatsApp Hearing Notice") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (normalizedPhone.isNotBlank()) {
+                            "To: +$normalizedPhone"
+                        } else {
+                            "No client phone saved — WhatsApp will let you pick a contact."
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = messageText,
+                        onValueChange = { messageText = it },
+                        label = { Text("Message preview") },
+                        minLines = 8,
+                        maxLines = 14,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("wa_preview_message_input"),
+                    )
+                    Text(
+                        text = "Opens your linked WhatsApp chat pre-filled for one-tap send.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        WhatsAppHearingReminderHelper.openWhatsApp(
+                            context = context,
+                            phone = waPhone,
+                            message = messageText,
+                            appPreference = waAppPreference,
+                        )
+                        showWhatsAppPreviewDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = WhatsAppEmerald,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("wa_preview_send_btn"),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Send")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showWhatsAppPreviewDialog = false },
+                    modifier = Modifier.height(48.dp),
+                ) {
+                    Text(strings.cancel)
+                }
             },
         )
     }

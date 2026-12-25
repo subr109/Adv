@@ -336,6 +336,7 @@ fun ReminderConfigDialog(
     val strings = LocalAppStrings.current
     val selectedOffsets = remember {
         mutableStateListOf(
+            ReminderOffsetType.TWO_DAYS_BEFORE,
             ReminderOffsetType.ONE_DAY_BEFORE,
             ReminderOffsetType.MORNING_OF,
             ReminderOffsetType.ONE_HOUR_BEFORE,
@@ -350,6 +351,7 @@ fun ReminderConfigDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
+                    ReminderOffsetType.TWO_DAYS_BEFORE to "2 days before (09:00 AM)",
                     ReminderOffsetType.ONE_DAY_BEFORE to strings.oneDayBefore,
                     ReminderOffsetType.MORNING_OF to strings.morningOf,
                     ReminderOffsetType.ONE_HOUR_BEFORE to strings.oneHourBefore,

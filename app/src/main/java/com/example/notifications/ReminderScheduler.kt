@@ -43,13 +43,8 @@ class SmsComposerEscalationAdapter : NotificationEscalationProvider {
 class WhatsAppEscalationAdapter : NotificationEscalationProvider {
     override val channel = NotificationChannelType.WHATSAPP
     override fun dispatch(context: Context, title: String, message: String, phone: String?) {
-        val digits = phone.orEmpty().filter { it.isDigit() }
-        val encoded = Uri.encode("*$title*\n$message")
-        val url = if (digits.isNotEmpty()) "https://wa.me/$digits?text=$encoded" else "https://wa.me/?text=$encoded"
-        val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(intent) }
+        val text = if (title.isNotBlank()) "*$title*\n$message" else message
+        WhatsAppHearingReminderHelper.openWhatsApp(context, phone.orEmpty(), text)
     }
 }
 
@@ -58,6 +53,9 @@ object ReminderScheduler {
     const val EXTRA_TITLE = "extra_title"
     const val EXTRA_BODY = "extra_body"
     const val EXTRA_ID = "extra_id"
+    const val EXTRA_WA_PHONE = "extra_wa_phone"
+    const val EXTRA_WA_MESSAGE = "extra_wa_message"
+    const val EXTRA_WA_APP_PREF = "extra_wa_app_pref"
 
     fun ensureNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -67,19 +65,37 @@ object ReminderScheduler {
                 "Hearing & Diary Reminders",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Alerts for upcoming court hearings and deadline tasks"
+                description = "Alerts for upcoming court hearings and 2-day WhatsApp client notices"
             }
             manager.createNotificationChannel(channel)
         }
     }
 
-    fun schedule(context: Context, reminder: ReminderEntity) {
+    fun schedule(
+        context: Context,
+        reminder: ReminderEntity,
+        whatsappPhone: String = "",
+        whatsappMessage: String = "",
+        appPreference: WhatsAppAppPreference = WhatsAppAppPreference.AUTO,
+    ) {
         ensureNotificationChannel(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             putExtra(EXTRA_TITLE, reminder.title)
-            putExtra(EXTRA_BODY, "Channel: ${reminder.channel} • ${reminder.offsetType}")
+            putExtra(
+                EXTRA_BODY,
+                if (whatsappMessage.isNotBlank()) {
+                    "Tap to send pre-filled WhatsApp hearing notice to client."
+                } else {
+                    "Channel: ${reminder.channel} • ${reminder.offsetType}"
+                },
+            )
             putExtra(EXTRA_ID, reminder.id.hashCode())
+            if (whatsappMessage.isNotBlank()) {
+                putExtra(EXTRA_WA_PHONE, whatsappPhone)
+                putExtra(EXTRA_WA_MESSAGE, whatsappMessage)
+                putExtra(EXTRA_WA_APP_PREF, appPreference.name)
+            }
         }
         val pi = PendingIntent.getBroadcast(
             context,
@@ -93,18 +109,42 @@ object ReminderScheduler {
         }
     }
 
-    fun showLocalNotification(context: Context, title: String, body: String, notificationId: Int) {
+    fun cancel(context: Context, reminderId: String) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(context, ReminderReceiver::class.java)
+        val pi = PendingIntent.getBroadcast(
+            context,
+            reminderId.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        runCatching { alarmManager.cancel(pi) }
+    }
+
+    fun showLocalNotification(
+        context: Context,
+        title: String,
+        body: String,
+        notificationId: Int,
+        whatsappPhone: String = "",
+        whatsappMessage: String = "",
+        appPreference: WhatsAppAppPreference = WhatsAppAppPreference.AUTO,
+    ) {
         ensureNotificationChannel(context)
-        val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val defaultContentIntent = if (whatsappMessage.isNotBlank()) {
+            WhatsAppHearingReminderHelper.buildWhatsAppIntent(context, whatsappPhone, whatsappMessage, appPreference)
+        } else {
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
         }
         val contentPi = PendingIntent.getActivity(
             context,
             notificationId,
-            openAppIntent,
+            defaultContentIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
@@ -112,9 +152,29 @@ object ReminderScheduler {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(contentPi)
-            .build()
+
+        if (whatsappMessage.isNotBlank()) {
+            val waIntent = WhatsAppHearingReminderHelper.buildWhatsAppIntent(
+                context = context,
+                phone = whatsappPhone,
+                message = whatsappMessage,
+                appPreference = appPreference,
+            )
+            val waPi = PendingIntent.getActivity(
+                context,
+                notificationId + 1,
+                waIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(
+                R.mipmap.ic_launcher,
+                "Send on WhatsApp",
+                waPi,
+            )
+        }
+
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(notificationId, notification)
+        nm.notify(notificationId, builder.build())
     }
 }
 
@@ -123,6 +183,19 @@ class ReminderReceiver : BroadcastReceiver() {
         val title = intent.getStringExtra(ReminderScheduler.EXTRA_TITLE) ?: "Court Hearing Reminder"
         val body = intent.getStringExtra(ReminderScheduler.EXTRA_BODY) ?: "Check AdvocateDesk for today's schedule."
         val id = intent.getIntExtra(ReminderScheduler.EXTRA_ID, 1001)
-        ReminderScheduler.showLocalNotification(context, title, body, id)
+        val waPhone = intent.getStringExtra(ReminderScheduler.EXTRA_WA_PHONE).orEmpty()
+        val waMessage = intent.getStringExtra(ReminderScheduler.EXTRA_WA_MESSAGE).orEmpty()
+        val waPref = intent.getStringExtra(ReminderScheduler.EXTRA_WA_APP_PREF)?.let {
+            runCatching { WhatsAppAppPreference.valueOf(it) }.getOrNull()
+        } ?: WhatsAppAppPreference.AUTO
+        ReminderScheduler.showLocalNotification(
+            context = context,
+            title = title,
+            body = body,
+            notificationId = id,
+            whatsappPhone = waPhone,
+            whatsappMessage = waMessage,
+            appPreference = waPref,
+        )
     }
 }

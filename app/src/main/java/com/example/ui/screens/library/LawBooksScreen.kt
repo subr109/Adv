@@ -93,7 +93,7 @@ fun LawBooksScreen(
                             maxLines = 1,
                         )
                         Text(
-                            text = "${filtered.size} books • EN / বাংলা / हिन्दी + Audio",
+                            text = "${filtered.size} / ${LawBooksData.chapters.size} Books • বাংলা & English • Audio",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -118,7 +118,7 @@ fun LawBooksScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
+                modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).testTag("books_list"),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {

@@ -72,6 +72,8 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.data.local.entity.AuditLogEntity
 import com.example.data.local.entity.NotificationChannelType
 import com.example.core.util.AppUpdateInfo
+import com.example.notifications.WhatsAppAppPreference
+import com.example.notifications.WhatsAppHearingReminderHelper
 import com.example.ui.ChamberDashboardData
 import com.example.ui.DriveSyncUiState
 import com.example.ui.components.WhatsNewDialog
@@ -89,6 +91,11 @@ fun SettingsScreen(
     onSetPin: (String?) -> Unit,
     onBiometricToggle: (Boolean) -> Unit,
     onEscalationChannelChange: (NotificationChannelType) -> Unit,
+    onWaAutoReminderToggle: (Boolean) -> Unit = {},
+    onWaAppPreferenceChange: (WhatsAppAppPreference) -> Unit = {},
+    onWaDefaultTimeSave: (String) -> Unit = {},
+    onWaTemplateSave: (String) -> Unit = {},
+    onWaTemplateReset: () -> Unit = {},
     onUpdateProfile: (String, String, String, String, String, Uri?) -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: (Uri) -> Unit,
@@ -250,6 +257,123 @@ fun SettingsScreen(
                     notificationStatusNote?.let { note ->
                         Text(note, style = MaterialTheme.typography.bodySmall)
                     }
+                }
+            }
+        }
+
+        // Auto 2-Day WhatsApp Hearing Notice Card
+        item {
+            var draftTime by remember(settings.waDefaultHearingTime) { mutableStateOf(settings.waDefaultHearingTime) }
+            var draftTemplate by remember(settings.waReminderTemplate) { mutableStateOf(settings.waReminderTemplate) }
+            var templateSavedHint by remember { mutableStateOf(false) }
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().testTag("wa_auto_reminder_card"),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto 2-Day WhatsApp Alert",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                text = "Auto-fills your notice 2 days before hearing at 09:00 AM",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = settings.waAutoReminderEnabled,
+                            onCheckedChange = onWaAutoReminderToggle,
+                            modifier = Modifier.testTag("wa_auto_enabled_switch"),
+                        )
+                    }
+
+                    Text("Linked WhatsApp App", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WhatsAppAppPreference.entries.forEach { pref ->
+                            val shortLabel = when (pref) {
+                                WhatsAppAppPreference.AUTO -> "Auto"
+                                WhatsAppAppPreference.WHATSAPP -> "WhatsApp"
+                                WhatsAppAppPreference.WHATSAPP_BUSINESS -> "WA Business"
+                            }
+                            FilterChip(
+                                selected = settings.waAppPreference == pref,
+                                onClick = { onWaAppPreferenceChange(pref) },
+                                label = { Text(shortLabel, maxLines = 1) },
+                                modifier = Modifier.testTag("wa_pref_${pref.name.lowercase()}"),
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = draftTime,
+                        onValueChange = { draftTime = it; templateSavedHint = false },
+                        label = { Text("Default Hearing Time") },
+                        placeholder = { Text("10.00AM") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("wa_default_time_input"),
+                    )
+
+                    OutlinedTextField(
+                        value = draftTemplate,
+                        onValueChange = { draftTemplate = it; templateSavedHint = false },
+                        label = { Text("WhatsApp Message Template") },
+                        supportingText = {
+                            Text("Placeholders: [Client Name], [Next Date], [Case Number], [Court Name], [Next Hearing Purpose], [Time], [Your Name]")
+                        },
+                        minLines = 5,
+                        maxLines = 10,
+                        modifier = Modifier.fillMaxWidth().testTag("wa_template_input"),
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                onWaDefaultTimeSave(draftTime)
+                                onWaTemplateSave(draftTemplate)
+                                templateSavedHint = true
+                            },
+                            modifier = Modifier.weight(1f).testTag("wa_template_save_btn"),
+                        ) {
+                            Text("Save Template")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                draftTime = WhatsAppHearingReminderHelper.DEFAULT_TIME_TEXT
+                                draftTemplate = WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE
+                                onWaTemplateReset()
+                                templateSavedHint = true
+                            },
+                            modifier = Modifier.weight(1f).testTag("wa_template_reset_btn"),
+                        ) {
+                            Text("Reset")
+                        }
+                    }
+
+                    if (templateSavedHint) {
+                        Text(
+                            text = "Template saved for upcoming 2-day reminders.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+
+                    Text(
+                        text = "Note: For Android & WhatsApp security, reminders alert you 2 days before at 09:00 AM and open your linked WhatsApp chat pre-filled — tap Send once to deliver (no silent background sending without Meta Business Cloud API).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

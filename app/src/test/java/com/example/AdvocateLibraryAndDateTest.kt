@@ -6,29 +6,31 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import com.example.core.audio.LegalAudioReader
 import com.example.core.i18n.AppLanguage
 import com.example.core.util.AppDate
+import com.example.domain.library.CentralActStatus
+import com.example.domain.library.CentralActsRepository
 import com.example.domain.library.ConstitutionData
 import com.example.domain.library.DraftCategory
 import com.example.domain.library.DraftFieldKey
 import com.example.domain.library.DraftTemplatesData
 import com.example.domain.library.LawBooksData
-import com.example.domain.library.NewCriminalLawsData
-import com.example.domain.library.NewLawCode
 import com.example.ui.screens.library.AdvocateLibraryHubScreen
+import com.example.ui.screens.library.CentralActsLibraryScreen
 import com.example.ui.screens.library.ConstitutionScreen
 import com.example.ui.screens.library.DraftBuilderScreen
-import com.example.ui.screens.library.LawCodeLibraryScreen
 import com.example.ui.theme.AdvocateDeskTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -51,15 +53,53 @@ class AdvocateLibraryAndDateTest {
     }
 
     @Test
-    fun `criminal laws library maps BNS BNSS BSA to IPC CrPC IEA in 3 languages`() {
-        assertTrue(NewCriminalLawsData.search("302", NewLawCode.BNS).any { it.newSection == "103" })
-        assertTrue(NewCriminalLawsData.search("420", NewLawCode.BNS).any { it.newSection == "318" })
-        assertTrue(NewCriminalLawsData.search("498A", NewLawCode.BNS).any { it.newSection == "85" })
-        assertTrue(NewCriminalLawsData.search("125", NewLawCode.BNSS).any { it.newSection == "144" })
-        assertTrue(NewCriminalLawsData.search("482", NewLawCode.BNSS).any { it.newSection == "528" })
-        assertTrue(NewCriminalLawsData.search("65B", NewLawCode.BSA).any { it.newSection.contains("63") })
-        assertTrue(NewCriminalLawsData.search("হত্যা").isNotEmpty())
-        assertTrue(NewCriminalLawsData.search("ज़मानत").isNotEmpty() || NewCriminalLawsData.search("जमानत").isNotEmpty())
+    fun `central acts pdf dataset loads all 891 acts with footnotes and trilingual audio`() {
+        val context = RuntimeEnvironment.getApplication()
+        val acts = CentralActsRepository.loadActs(context)
+
+        assertEquals(891, acts.size)
+        assertEquals((1..891).toList(), acts.map { it.sno })
+        assertEquals("Aadhaar (Targeted Delivery of Financial and other subsidies, benefits and Services) Act", acts.first().name)
+        assertEquals("Works of Defence Act", acts.last().name)
+
+        // PDF struck-down footnote entries
+        val imdt = acts.first { it.sno == 358 }
+        assertEquals(CentralActStatus.STRUCK_DOWN, imdt.status)
+        assertTrue(imdt.footnote.contains("Sarbananda Sonowal"))
+
+        val njac = acts.first { it.sno == 574 }
+        assertEquals(CentralActStatus.STRUCK_DOWN, njac.status)
+        assertTrue(njac.footnote.contains("16th October, 2015"))
+
+        val ntt = acts.first { it.sno == 583 }
+        assertEquals(CentralActStatus.STRUCK_DOWN, ntt.status)
+        assertTrue(ntt.footnote.contains("Madras Bar Association"))
+
+        // Trilingual explanations + audio script enabled for BNS (79) and all acts
+        val bns = acts.first { it.sno == 79 }
+        assertTrue(bns.explanationText(AppLanguage.ENGLISH).contains("IPC"))
+        assertTrue(bns.explanationText(AppLanguage.BANGLA).contains("ফৌজদারি"))
+        assertTrue(bns.explanationText(AppLanguage.HINDI).contains("दंड"))
+        assertTrue(bns.fullAudioScript(AppLanguage.BANGLA).contains("ব্যাখ্যা"))
+        assertTrue(bns.fullAudioScript(AppLanguage.HINDI).contains("व्याख्या"))
+        assertTrue(bns.hasJudgmentDigest)
+
+        // Search and status filter
+        assertTrue(CentralActsRepository.filterActs(acts, query = "Negotiable Instruments").any { it.sno == 588 })
+        assertTrue(CentralActsRepository.filterActs(acts, query = "79").any { it.sno == 79 })
+        assertEquals(3, CentralActsRepository.filterActs(acts, status = CentralActStatus.STRUCK_DOWN).size)
+    }
+
+    @Test
+    fun `central acts bookmarks toggle cleanly`() {
+        val context = RuntimeEnvironment.getApplication()
+        val start = CentralActsRepository.getBookmarks(context)
+        if (start.contains(79)) {
+            CentralActsRepository.toggleBookmark(context, 79)
+        }
+        assertTrue(CentralActsRepository.toggleBookmark(context, 79).contains(79))
+        assertTrue(CentralActsRepository.getBookmarks(context).contains(79))
+        assertTrue(!CentralActsRepository.toggleBookmark(context, 79).contains(79))
     }
 
     @Test
@@ -99,8 +139,8 @@ class AdvocateLibraryAndDateTest {
     }
 
     @Test
-    fun `library hub renders all 5 sections and triggers callbacks`() {
-        var openedLaws = false
+    fun `library hub renders central acts and remaining 4 sections cleanly`() {
+        var openedCentral = false
         var openedBooks = false
         var openedVak = false
         var openedNotary = false
@@ -112,7 +152,7 @@ class AdvocateLibraryAndDateTest {
                     language = AppLanguage.ENGLISH,
                     onLanguageChange = {},
                     onBack = {},
-                    onOpenNewLaws = { openedLaws = true },
+                    onOpenCentralActs = { openedCentral = true },
                     onOpenBooks = { openedBooks = true },
                     onOpenVakalatnama = { openedVak = true },
                     onOpenNotary = { openedNotary = true },
@@ -121,7 +161,7 @@ class AdvocateLibraryAndDateTest {
             }
         }
         listOf(
-            "library_card_new_laws",
+            "library_card_central_acts",
             "library_card_books",
             "library_card_vakalatnama",
             "library_card_notary",
@@ -130,23 +170,25 @@ class AdvocateLibraryAndDateTest {
             composeRule.onNodeWithTag("library_hub_list").performScrollToNode(hasTestTag(tag))
             composeRule.onNodeWithTag(tag).assertIsDisplayed().performClick()
         }
-        assertTrue(openedLaws && openedBooks && openedVak && openedNotary && openedConst)
+        assertTrue(openedCentral && openedBooks && openedVak && openedNotary && openedConst)
     }
 
     @Test
-    fun `new laws constitution and draft builder screens compose cleanly`() {
+    fun `central acts screen searches filters opens detail sheet and enables audio`() {
         composeRule.setContent {
             AdvocateDeskTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
-                LawCodeLibraryScreen(
+                CentralActsLibraryScreen(
                     language = AppLanguage.ENGLISH,
                     onLanguageChange = {},
                     onBack = {},
                 )
             }
         }
-        composeRule.onNodeWithTag("new_laws_search_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("law_filter_bns").assertIsDisplayed()
-        assertNotNull(composeRule.onNodeWithText("BNS 103", substring = true))
+        composeRule.onNodeWithTag("central_acts_search_input").assertIsDisplayed().performTextInput("Bharatiya Nyaya")
+        composeRule.onNodeWithTag("central_acts_list").performScrollToNode(hasTestTag("central_act_card_79"))
+        composeRule.onNodeWithTag("central_act_card_79").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("central_act_detail_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("central_act_copy_btn").performScrollTo().assertIsDisplayed()
     }
 
     @Test

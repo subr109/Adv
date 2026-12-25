@@ -31,11 +31,14 @@ import com.example.cloud.DriveUnauthorizedException
 import com.example.cloud.GoogleDriveSyncClient
 import com.example.core.util.AppDate
 import com.example.core.util.AppUpdateInfo
+import com.example.documents.CasePdfExporter
 import com.example.documents.PdfScannerHelper
 import com.example.documents.PendingPdfAttachment
 import com.example.domain.ClashDetector
 import com.example.domain.HearingClash
 import com.example.domain.IndiaCourtDirectory
+import com.example.notifications.WhatsAppAppPreference
+import com.example.notifications.WhatsAppHearingReminderHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -979,6 +982,21 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 respondents = cleanRespondents,
                 respondentRole = if (isStateMode) "ACCUSED" else "RESPONDENT",
             )
+            val waScheduled = if (state.settings.waAutoReminderEnabled && entity.nextHearingDate.isNotBlank()) {
+                repo.scheduleAutoTwoDayWhatsAppReminder(
+                    chamberId = cid,
+                    caseId = savedId,
+                    advocateName = actorName,
+                    defaultTimeText = state.settings.waDefaultHearingTime,
+                    template = state.settings.waReminderTemplate,
+                    appPreference = state.settings.waAppPreference,
+                    actorId = actorId,
+                    actorName = actorName,
+                )
+            } else {
+                false
+            }
+            val waSuffix = if (waScheduled) " • 2-day WhatsApp alert set" else ""
             if (pendingPdfs.isNotEmpty()) {
                 var addedCount = 0
                 pendingPdfs.forEach { pdf ->
@@ -1010,12 +1028,12 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 if (addedCount > 0) {
-                    showMessage("Case ${if (existingId != null) "updated" else "saved"} with $addedCount PDF${if (addedCount == 1) "" else "s"}")
+                    showMessage("Case ${if (existingId != null) "updated" else "saved"} with $addedCount PDF${if (addedCount == 1) "" else "s"}$waSuffix")
                 } else {
-                    showMessage(if (existingId != null) "Case details updated" else "Case saved")
+                    showMessage("${if (existingId != null) "Case details updated" else "Case saved"}$waSuffix")
                 }
             } else {
-                showMessage(if (existingId != null) "Case details updated" else "Case saved")
+                showMessage("${if (existingId != null) "Case details updated" else "Case saved"}$waSuffix")
             }
             scheduleAutoDriveSync()
             onSaved(savedId)
@@ -1034,6 +1052,7 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch {
             val state = uiState.value
+            val actorName = state.currentUser?.fullName ?: "Advocate"
             repo.addNextHearingForCase(
                 caseEntity = caseEntity,
                 nextDate = nextDate.trim(),
@@ -1044,9 +1063,27 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
                 purpose = purpose.trim(),
                 businessRecorded = businessRecorded.trim(),
                 actorId = state.settings.activeUserId,
-                actorName = state.currentUser?.fullName ?: "Advocate",
+                actorName = actorName,
             )
-            showMessage("Next hearing date added: $nextDate")
+            val waScheduled = if (state.settings.waAutoReminderEnabled) {
+                repo.scheduleAutoTwoDayWhatsAppReminder(
+                    chamberId = state.settings.activeChamberId,
+                    caseId = caseEntity.id,
+                    advocateName = actorName,
+                    defaultTimeText = state.settings.waDefaultHearingTime,
+                    template = state.settings.waReminderTemplate,
+                    appPreference = state.settings.waAppPreference,
+                    actorId = state.settings.activeUserId,
+                    actorName = actorName,
+                )
+            } else {
+                false
+            }
+            val displayDate = AppDate.formatIsoToDisplay(nextDate.trim())
+            showMessage(
+                if (waScheduled) "Next hearing added: $displayDate • 2-day WhatsApp alert set"
+                else "Next hearing date added: $displayDate"
+            )
             scheduleAutoDriveSync()
         }
     }
@@ -1370,6 +1407,92 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
     }
     fun setBiometricEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setBiometricEnabled(enabled) }
     fun setEscalationChannel(channel: NotificationChannelType) = viewModelScope.launch { prefs.setEscalationChannel(channel) }
+    fun setWaAutoReminderEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefs.setWaAutoReminderEnabled(enabled)
+        showMessage(if (enabled) "Auto 2-day WhatsApp alert enabled" else "Auto 2-day WhatsApp alert paused")
+    }
+    fun setWaAppPreference(preference: WhatsAppAppPreference) = viewModelScope.launch {
+        prefs.setWaAppPreference(preference)
+        showMessage("Linked WhatsApp set to ${preference.label}")
+    }
+    fun setWaDefaultHearingTime(timeText: String) = viewModelScope.launch {
+        prefs.setWaDefaultHearingTime(timeText)
+    }
+    fun setWaReminderTemplate(template: String) = viewModelScope.launch {
+        prefs.setWaReminderTemplate(template)
+        showMessage("WhatsApp hearing template saved")
+    }
+    fun resetWaReminderTemplate() = viewModelScope.launch {
+        prefs.setWaReminderTemplate(WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE)
+        prefs.setWaDefaultHearingTime(WhatsAppHearingReminderHelper.DEFAULT_TIME_TEXT)
+        showMessage("Default hearing template restored")
+    }
+
+    fun toggleNewsBookmark(articleId: String) = viewModelScope.launch {
+        prefs.toggleNewsBookmark(articleId)
+    }
+
+    fun exportSingleCasePdf(
+        context: Context,
+        caseEntity: CaseEntity,
+        onReady: (File, String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val state = uiState.value
+                val chamberId = state.settings.activeChamberId
+                val file = withContext(Dispatchers.IO) {
+                    val client = state.clients.firstOrNull { it.id == caseEntity.clientId }
+                    val parties = repo.getPartiesForCaseSnapshot(chamberId, caseEntity.id)
+                    val hearings = repo.getHearingsForCaseSnapshot(chamberId, caseEntity.id)
+                    val orders = repo.getOrdersForCaseSnapshot(chamberId, caseEntity.id)
+                    val notes = repo.getNotesForCaseSnapshot(chamberId, caseEntity.id)
+                    CasePdfExporter.buildSingleCasePdf(
+                        context = context,
+                        caseEntity = caseEntity,
+                        client = client,
+                        parties = parties,
+                        hearings = hearings,
+                        orders = orders,
+                        notes = notes,
+                        advocateName = state.currentUser?.fullName.orEmpty(),
+                        chamberName = state.chamber?.name.orEmpty(),
+                    )
+                }
+                onReady(file, file.name)
+            }.onFailure {
+                showMessage("Could not generate case PDF: ${it.message}")
+            }
+        }
+    }
+
+    fun exportAllCasesPdf(
+        context: Context,
+        onReady: (File, String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val state = uiState.value
+                if (state.cases.isEmpty()) {
+                    showMessage("No cases to export yet.")
+                    return@launch
+                }
+                val file = withContext(Dispatchers.IO) {
+                    CasePdfExporter.buildAllCasesPdf(
+                        context = context,
+                        cases = state.cases,
+                        clients = state.clients,
+                        hearings = state.hearings,
+                        advocateName = state.currentUser?.fullName.orEmpty(),
+                        chamberName = state.chamber?.name.orEmpty(),
+                    )
+                }
+                onReady(file, file.name)
+            }.onFailure {
+                showMessage("Could not export all cases PDF: ${it.message}")
+            }
+        }
+    }
 
     fun exportBackupAndShare(context: Context) {
         viewModelScope.launch {

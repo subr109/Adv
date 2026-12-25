@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Home
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -66,6 +69,7 @@ import com.example.cloud.GoogleDriveSyncClient
 import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.stringsFor
 import com.example.core.util.AppUpdateInfo
+import com.example.documents.CasePdfExporter
 import com.example.documents.PdfScannerHelper
 import com.example.ui.AdvocateViewModel
 import com.example.ui.DriveSyncUiState
@@ -74,26 +78,41 @@ import com.example.ui.components.AddNoteDialog
 import com.example.ui.components.ScanCasePickerDialog
 import com.example.ui.components.ScanUploadSource
 import com.example.ui.components.WhatsNewDialog
-import com.example.domain.library.CriminalLawSubsection
 import com.example.domain.library.DraftCategory
+import com.example.domain.library.PopularActRouteType
 import com.example.ui.screens.AddCaseScreen
 import com.example.ui.screens.AgeCalculatorScreen
 import com.example.ui.screens.AppLockScreen
 import com.example.ui.screens.BengaliCalendarScreen
+import com.example.ui.screens.BillsScreen
 import com.example.ui.screens.CaseDetailScreen
 import com.example.ui.screens.CasesListScreen
 import com.example.ui.screens.ClientsScreen
-import com.example.ui.screens.DiaryScreen
+import com.example.ui.screens.HearingsScreen
 import com.example.ui.screens.HomeDashboardScreen
+import com.example.ui.screens.ImportantLinksScreen
+import com.example.ui.screens.LegalNewsScreen
 import com.example.ui.screens.OnboardingScreen
+import com.example.ui.screens.PdfReadyActionDialog
 import com.example.ui.screens.SettingsScreen
+import com.example.domain.library.ComparePairId
+import java.io.File
 import com.example.ui.screens.library.AdvocateLibraryHubScreen
+import com.example.ui.screens.library.BnsReferenceScreen
+import com.example.ui.screens.library.CompareActsDetailScreen
+import com.example.ui.screens.library.CompareActsScreen
+import com.example.ui.screens.library.IpcReferenceScreen
+import com.example.ui.screens.library.CentralActsLibraryScreen
 import com.example.ui.screens.library.ConstitutionScreen
+import com.example.ui.screens.library.CourtFeesCalculatorScreen
 import com.example.ui.screens.library.DraftBuilderScreen
-import com.example.ui.screens.library.IndianLawDirectoryScreen
 import com.example.ui.screens.library.LawBooksScreen
-import com.example.ui.screens.library.LawCodeLibraryScreen
-import com.example.ui.screens.library.criminal.CriminalLawHubScreen
+import com.example.ui.screens.library.LegalDraftsCatalogScreen
+import com.example.ui.screens.library.PopularActReaderScreen
+import com.example.ui.screens.library.PopularActsScreen
+import com.example.ui.screens.library.RepealedActsScreen
+import com.example.ui.screens.library.StateActsScreen
+import com.example.ui.screens.library.SupremeCourtRulesScreen
 import com.example.ui.theme.AdvocateDeskTheme
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.credentials.CredentialManager
@@ -112,21 +131,31 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private enum class MainTab { HOME, CASES, DIARY, CLIENTS, SETTINGS }
+private enum class MainTab { HOME, CASES, HEARINGS, NEWS, BILLS, CLIENTS, SETTINGS }
 
 private sealed class AppSubRoute {
     data object None : AppSubRoute()
     data object AddCase : AppSubRoute()
     data object BengaliCalendar : AppSubRoute()
     data object AgeCalculator : AppSubRoute()
+    data object ImportantLinks : AppSubRoute()
     data object AdvocateLibrary : AppSubRoute()
-    data object LibraryNewLaws : AppSubRoute()
+    data object LibraryPopularActs : AppSubRoute()
+    data class LibraryPopularActReader(val actId: String) : AppSubRoute()
+    data object LibraryCentralActs : AppSubRoute()
+    data object LibraryCompareActs : AppSubRoute()
+    data class LibraryCompareDetail(val pairId: String) : AppSubRoute()
+    data object LibraryScRules : AppSubRoute()
+    data object LibraryStateActs : AppSubRoute()
+    data object LibraryRepealedActs : AppSubRoute()
+    data object LibraryBnsReference : AppSubRoute()
+    data object LibraryIpcReference : AppSubRoute()
     data object LibraryBooks : AppSubRoute()
+    data object LibraryDraftsCatalog : AppSubRoute()
+    data object LibraryCourtFees : AppSubRoute()
     data object LibraryVakalatnama : AppSubRoute()
     data object LibraryNotary : AppSubRoute()
     data object LibraryConstitution : AppSubRoute()
-    data object LibraryDirectory : AppSubRoute()
-    data class LibraryCriminal(val subsection: CriminalLawSubsection) : AppSubRoute()
     data class CaseDetail(val caseId: String) : AppSubRoute()
     data class EditCase(val caseId: String) : AppSubRoute()
 }
@@ -485,6 +514,23 @@ private fun AdvocateDeskMainShell(
     var showScanCasePicker by remember { mutableStateOf(false) }
     var selectedScanCaseId by remember { mutableStateOf<String?>(null) }
     var pendingScanUri by remember { mutableStateOf<Uri?>(null) }
+    var readyPdfFile by remember { mutableStateOf<Pair<File, String>?>(null) }
+    var pendingSavePdfFile by remember { mutableStateOf<File?>(null) }
+
+    val savePdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri ->
+        val file = pendingSavePdfFile
+        pendingSavePdfFile = null
+        if (uri != null && file != null) {
+            val saved = CasePdfExporter.copyPdfToUri(context, file, uri)
+            if (saved) {
+                viewModel.showMessage("PDF saved to device")
+            } else {
+                viewModel.showMessage("Could not save PDF to selected location.")
+            }
+        }
+    }
 
     val quickCameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture()
@@ -529,13 +575,22 @@ private fun AdvocateDeskMainShell(
         BackHandler {
             subRoute = when (val current = subRoute) {
                 is AppSubRoute.EditCase -> AppSubRoute.CaseDetail(current.caseId)
-                AppSubRoute.LibraryNewLaws,
+                is AppSubRoute.LibraryPopularActReader -> AppSubRoute.LibraryPopularActs
+                is AppSubRoute.LibraryCompareDetail -> AppSubRoute.LibraryCompareActs
+                AppSubRoute.LibraryPopularActs,
+                AppSubRoute.LibraryCentralActs,
+                AppSubRoute.LibraryCompareActs,
+                AppSubRoute.LibraryScRules,
+                AppSubRoute.LibraryStateActs,
+                AppSubRoute.LibraryRepealedActs,
+                AppSubRoute.LibraryBnsReference,
+                AppSubRoute.LibraryIpcReference,
                 AppSubRoute.LibraryBooks,
+                AppSubRoute.LibraryDraftsCatalog,
+                AppSubRoute.LibraryCourtFees,
                 AppSubRoute.LibraryVakalatnama,
                 AppSubRoute.LibraryNotary,
-                AppSubRoute.LibraryConstitution,
-                AppSubRoute.LibraryDirectory,
-                is AppSubRoute.LibraryCriminal -> AppSubRoute.AdvocateLibrary
+                AppSubRoute.LibraryConstitution -> AppSubRoute.AdvocateLibrary
                 else -> AppSubRoute.None
             }
         }
@@ -668,6 +723,18 @@ private fun AdvocateDeskMainShell(
                     onOpenDocument = { doc -> viewModel.openDocumentIntent(context, doc) },
                     onDeleteDocument = viewModel::deleteDocument,
                     onScheduleReminders = viewModel::scheduleRemindersForHearing,
+                    advocateName = state.currentUser?.fullName.orEmpty(),
+                    waDefaultTime = state.settings.waDefaultHearingTime,
+                    waTemplate = state.settings.waReminderTemplate,
+                    waAppPreference = state.settings.waAppPreference,
+                    waAutoReminderEnabled = state.settings.waAutoReminderEnabled,
+                    onExportPdf = {
+                        caseEntity?.let { currentCase ->
+                            viewModel.exportSingleCasePdf(context, currentCase) { file, _ ->
+                                readyPdfFile = file to "Case PDF Ready"
+                            }
+                        }
+                    },
                 )
             }
             AppSubRoute.BengaliCalendar -> {
@@ -680,22 +747,115 @@ private fun AdvocateDeskMainShell(
                     onBack = { subRoute = AppSubRoute.None },
                 )
             }
+            AppSubRoute.ImportantLinks -> {
+                ImportantLinksScreen(
+                    onBack = { subRoute = AppSubRoute.None },
+                )
+            }
             AppSubRoute.AdvocateLibrary -> {
                 AdvocateLibraryHubScreen(
                     language = state.settings.language,
                     onLanguageChange = viewModel::setLanguage,
                     onBack = { subRoute = AppSubRoute.None },
-                    onOpenNewLaws = { subRoute = AppSubRoute.LibraryNewLaws },
+                    onOpenPopularActs = { subRoute = AppSubRoute.LibraryPopularActs },
+                    onOpenCentralActs = { subRoute = AppSubRoute.LibraryCentralActs },
+                    onOpenCompareActs = { subRoute = AppSubRoute.LibraryCompareActs },
+                    onOpenScRules = { subRoute = AppSubRoute.LibraryScRules },
+                    onOpenStateActs = { subRoute = AppSubRoute.LibraryStateActs },
+                    onOpenRepealedActs = { subRoute = AppSubRoute.LibraryRepealedActs },
+                    onOpenBnsReference = { subRoute = AppSubRoute.LibraryBnsReference },
+                    onOpenIpcReference = { subRoute = AppSubRoute.LibraryIpcReference },
                     onOpenBooks = { subRoute = AppSubRoute.LibraryBooks },
+                    onOpenDraftsCatalog = { subRoute = AppSubRoute.LibraryDraftsCatalog },
+                    onOpenCourtFeesCalculator = { subRoute = AppSubRoute.LibraryCourtFees },
                     onOpenVakalatnama = { subRoute = AppSubRoute.LibraryVakalatnama },
                     onOpenNotary = { subRoute = AppSubRoute.LibraryNotary },
                     onOpenConstitution = { subRoute = AppSubRoute.LibraryConstitution },
-                    onOpenDirectory = { subRoute = AppSubRoute.LibraryDirectory },
-                    onOpenCriminalSubsection = { sub -> subRoute = AppSubRoute.LibraryCriminal(sub) },
                 )
             }
-            AppSubRoute.LibraryNewLaws -> {
-                LawCodeLibraryScreen(
+            AppSubRoute.LibraryPopularActs -> {
+                PopularActsScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                    onSelectAct = { meta ->
+                        subRoute = when (meta.routeType) {
+                            PopularActRouteType.BNS -> AppSubRoute.LibraryBnsReference
+                            PopularActRouteType.IPC -> AppSubRoute.LibraryIpcReference
+                            PopularActRouteType.GENERIC -> AppSubRoute.LibraryPopularActReader(meta.id)
+                        }
+                    },
+                    onOpenCentralActs = { subRoute = AppSubRoute.LibraryCentralActs },
+                )
+            }
+            is AppSubRoute.LibraryPopularActReader -> {
+                PopularActReaderScreen(
+                    actId = route.actId,
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.LibraryPopularActs },
+                )
+            }
+            AppSubRoute.LibraryCentralActs -> {
+                CentralActsLibraryScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryCompareActs -> {
+                CompareActsScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                    onSelectPair = { pair -> subRoute = AppSubRoute.LibraryCompareDetail(pair.id) },
+                )
+            }
+            is AppSubRoute.LibraryCompareDetail -> {
+                CompareActsDetailScreen(
+                    pairId = ComparePairId.fromId(route.pairId),
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onOpenFullAct = { actId ->
+                        subRoute = when (actId) {
+                            "bns_2023" -> AppSubRoute.LibraryBnsReference
+                            "ipc_1860" -> AppSubRoute.LibraryIpcReference
+                            else -> AppSubRoute.LibraryPopularActReader(actId)
+                        }
+                    },
+                    onBack = { subRoute = AppSubRoute.LibraryCompareActs },
+                )
+            }
+            AppSubRoute.LibraryScRules -> {
+                SupremeCourtRulesScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryStateActs -> {
+                StateActsScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryRepealedActs -> {
+                RepealedActsScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryBnsReference -> {
+                BnsReferenceScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryIpcReference -> {
+                IpcReferenceScreen(
                     language = state.settings.language,
                     onLanguageChange = viewModel::setLanguage,
                     onBack = { subRoute = AppSubRoute.AdvocateLibrary },
@@ -703,6 +863,24 @@ private fun AdvocateDeskMainShell(
             }
             AppSubRoute.LibraryBooks -> {
                 LawBooksScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryDraftsCatalog -> {
+                LegalDraftsCatalogScreen(
+                    language = state.settings.language,
+                    onLanguageChange = viewModel::setLanguage,
+                    advocateName = state.currentUser?.fullName.orEmpty(),
+                    barEnrollmentNo = state.currentUser?.barEnrollmentNo.orEmpty(),
+                    chamberName = state.chamber?.name.orEmpty(),
+                    primaryCourt = state.currentUser?.primaryCourt.orEmpty(),
+                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
+                )
+            }
+            AppSubRoute.LibraryCourtFees -> {
+                CourtFeesCalculatorScreen(
                     language = state.settings.language,
                     onLanguageChange = viewModel::setLanguage,
                     onBack = { subRoute = AppSubRoute.AdvocateLibrary },
@@ -739,28 +917,19 @@ private fun AdvocateDeskMainShell(
                     onBack = { subRoute = AppSubRoute.AdvocateLibrary },
                 )
             }
-            AppSubRoute.LibraryDirectory -> {
-                IndianLawDirectoryScreen(
-                    isDarkMode = state.settings.darkMode,
-                    onToggleDarkMode = { viewModel.setDarkMode(!state.settings.darkMode) },
-                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
-                )
-            }
-            is AppSubRoute.LibraryCriminal -> {
-                CriminalLawHubScreen(
-                    initialSubsection = route.subsection,
-                    onBack = { subRoute = AppSubRoute.AdvocateLibrary },
-                )
-            }
             AppSubRoute.None -> Unit
         }
         return
     }
 
-    val navItems = listOf(
+    val phoneNavItems = listOf(
         Triple(MainTab.HOME, strings.navHome, Icons.Filled.Home),
         Triple(MainTab.CASES, strings.navCases, Icons.Filled.Gavel),
-        Triple(MainTab.DIARY, strings.navDiary, Icons.Filled.CalendarMonth),
+        Triple(MainTab.HEARINGS, "Hearings", Icons.Filled.CalendarMonth),
+        Triple(MainTab.NEWS, "News", Icons.AutoMirrored.Filled.Article),
+        Triple(MainTab.BILLS, "Bills", Icons.Filled.AccountBalance),
+    )
+    val railNavItems = phoneNavItems + listOf(
         Triple(MainTab.CLIENTS, strings.navClients, Icons.Filled.People),
         Triple(MainTab.SETTINGS, strings.navSettings, Icons.Filled.Settings),
     )
@@ -776,18 +945,52 @@ private fun AdvocateDeskMainShell(
                         val titleText = when (activeTab) {
                             MainTab.HOME -> strings.appName
                             MainTab.CASES -> strings.myCases
-                            MainTab.DIARY -> strings.courtDiary
+                            MainTab.HEARINGS -> "Hearings"
+                            MainTab.NEWS -> "Legal News"
+                            MainTab.BILLS -> "Bills"
                             MainTab.CLIENTS -> strings.clientsTitle
                             MainTab.SETTINGS -> strings.settingsTitle
                         }
                         Text(titleText, fontWeight = FontWeight.Bold)
-                    }
+                    },
+                    actions = {
+                        if (!useRail) {
+                            IconButton(
+                                onClick = { activeTab = MainTab.CLIENTS },
+                                modifier = Modifier.testTag("top_clients_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.People,
+                                    contentDescription = strings.navClients,
+                                    tint = if (activeTab == MainTab.CLIENTS) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                            IconButton(
+                                onClick = { activeTab = MainTab.SETTINGS },
+                                modifier = Modifier.testTag("top_settings_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Settings,
+                                    contentDescription = strings.navSettings,
+                                    tint = if (activeTab == MainTab.SETTINGS) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                    },
                 )
             },
             bottomBar = {
                 if (!useRail) {
                     NavigationBar {
-                        navItems.forEach { (tab, label, icon) ->
+                        phoneNavItems.forEach { (tab, label, icon) ->
                             NavigationBarItem(
                                 selected = activeTab == tab,
                                 onClick = { activeTab = tab },
@@ -803,7 +1006,7 @@ private fun AdvocateDeskMainShell(
             Row(modifier = Modifier.fillMaxSize().padding(padding)) {
                 if (useRail) {
                     NavigationRail {
-                        navItems.forEach { (tab, label, icon) ->
+                        railNavItems.forEach { (tab, label, icon) ->
                             NavigationRailItem(
                                 selected = activeTab == tab,
                                 onClick = { activeTab = tab },
@@ -829,7 +1032,7 @@ private fun AdvocateDeskMainShell(
                                 }
                             },
                             onOpenAddAppointment = { showQuickAppointmentDialog = true },
-                            onOpenDiary = { activeTab = MainTab.DIARY },
+                            onOpenDiary = { activeTab = MainTab.HEARINGS },
                             onToggleTask = viewModel::toggleTask,
                             onAddTask = { title, dueDate -> viewModel.addQuickTask(null, title, dueDate) },
                             onOpenBengaliCalendar = { subRoute = AppSubRoute.BengaliCalendar },
@@ -844,12 +1047,28 @@ private fun AdvocateDeskMainShell(
                             },
                             onOpenCase = { id -> subRoute = AppSubRoute.CaseDetail(id) },
                             onOpenAddCase = { subRoute = AppSubRoute.AddCase },
+                            onExportCasePdf = { cs ->
+                                viewModel.exportSingleCasePdf(context, cs) { file, _ ->
+                                    readyPdfFile = file to "Case PDF Ready"
+                                }
+                            },
+                            onExportAllCasesPdf = {
+                                viewModel.exportAllCasesPdf(context) { file, _ ->
+                                    readyPdfFile = file to "All Cases PDF Ready"
+                                }
+                            },
                         )
-                        MainTab.DIARY -> DiaryScreen(
+                        MainTab.HEARINGS -> HearingsScreen(
                             hearings = state.hearings,
                             cases = state.cases,
+                            clients = state.clients,
                             clashes = state.clashes,
+                            todayIso = state.todayIso,
                             defaultEscalationChannel = state.settings.defaultEscalationChannel,
+                            advocateName = state.currentUser?.fullName.orEmpty(),
+                            waDefaultTime = state.settings.waDefaultHearingTime,
+                            waTemplate = state.settings.waReminderTemplate,
+                            waAppPreference = state.settings.waAppPreference,
                             onOpenCase = { id -> subRoute = AppSubRoute.CaseDetail(id) },
                             onAddAppointment = { title, date, startMins, loc, notes ->
                                 viewModel.addHearingOrAppointment(null, date, startMins, loc, notes, true, title)
@@ -857,6 +1076,13 @@ private fun AdvocateDeskMainShell(
                             onAddHearingNote = viewModel::addNote,
                             onScheduleReminders = viewModel::scheduleRemindersForHearing,
                         )
+                        MainTab.NEWS -> LegalNewsScreen(
+                            bookmarkedIds = state.settings.bookmarkedNewsIds,
+                            onToggleBookmark = viewModel::toggleNewsBookmark,
+                            onOpenImportantLinks = { subRoute = AppSubRoute.ImportantLinks },
+                            waAppPreference = state.settings.waAppPreference,
+                        )
+                        MainTab.BILLS -> BillsScreen()
                         MainTab.CLIENTS -> ClientsScreen(
                             clients = state.clients,
                             cases = state.cases,
@@ -878,6 +1104,11 @@ private fun AdvocateDeskMainShell(
                             onLoginGoogleDrive = onLoginGoogleDrive,
                             onSyncGoogleDriveNow = onSyncGoogleDriveNow,
                             onLogout = viewModel::logoutAccount,
+                            onWaAutoReminderToggle = viewModel::setWaAutoReminderEnabled,
+                            onWaAppPreferenceChange = viewModel::setWaAppPreference,
+                            onWaDefaultTimeSave = viewModel::setWaDefaultHearingTime,
+                            onWaTemplateSave = viewModel::setWaReminderTemplate,
+                            onWaTemplateReset = viewModel::resetWaReminderTemplate,
                         )
                     }
                 }
@@ -940,6 +1171,23 @@ private fun AdvocateDeskMainShell(
                     }
                 }
             },
+        )
+    }
+
+    readyPdfFile?.let { (file, dialogTitle) ->
+        PdfReadyActionDialog(
+            title = dialogTitle,
+            fileName = file.name,
+            onSaveToDevice = {
+                pendingSavePdfFile = file
+                savePdfLauncher.launch(file.name)
+                readyPdfFile = null
+            },
+            onSharePdf = {
+                CasePdfExporter.sharePdfFile(context, file, dialogTitle)
+                readyPdfFile = null
+            },
+            onDismiss = { readyPdfFile = null },
         )
     }
 }

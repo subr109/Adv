@@ -20,6 +20,8 @@ import com.example.data.local.entity.UserEntity
 import com.example.core.util.AppDate
 import com.example.domain.CourtCasePayload
 import com.example.notifications.ReminderScheduler
+import com.example.notifications.WhatsAppAppPreference
+import com.example.notifications.WhatsAppHearingReminderHelper
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -72,13 +74,79 @@ class AdvocateRepository(
         } else {
             caseEntity
         }
+        val previousCase = db.caseDao().getCase(finalCase.chamberId, finalCase.id)
         db.caseDao().upsertCase(finalCase)
 
-        // Auto-add hearing entry when nextHearingDate is entered or fetched
-        if (finalCase.nextHearingDate.isNotBlank()) {
+        // Keep calendar hearing indicator synced to the active nextHearingDate:
+        // when nextHearingDate changes, move/clean up the old unrecorded hearing row.
+        val prevNextDate = previousCase?.nextHearingDate.orEmpty()
+        val newNextDate = finalCase.nextHearingDate
+        if (newNextDate != prevNextDate) {
+            val allHearings = db.hearingDao().getHearingsSnapshot(finalCase.chamberId)
+            val oldDateHearings = if (prevNextDate.isNotBlank()) {
+                allHearings.filter {
+                    it.caseId == finalCase.id &&
+                        !it.isPersonalAppointment &&
+                        it.hearingDate == prevNextDate &&
+                        it.businessRecorded.isBlank()
+                }
+            } else {
+                emptyList()
+            }
+            val now = System.currentTimeMillis()
+            if (newNextDate.isNotBlank()) {
+                val existingOnNew = allHearings.any {
+                    it.caseId == finalCase.id && !it.isPersonalAppointment && it.hearingDate == newNextDate
+                }
+                if (existingOnNew) {
+                    // Remove stale unrecorded hearing on the old date so only the new date shows
+                    oldDateHearings.forEach { old ->
+                        db.hearingDao().softDeleteHearing(finalCase.chamberId, old.id, now)
+                    }
+                } else if (oldDateHearings.isNotEmpty()) {
+                    // Move the primary old unrecorded hearing to the new date and clean duplicates
+                    val keeper = oldDateHearings.first()
+                    db.hearingDao().upsertHearing(
+                        keeper.copy(
+                            hearingDate = newNextDate,
+                            courtName = finalCase.courtName,
+                            courtNumber = finalCase.courtNumber,
+                            judgeName = finalCase.judgeName,
+                            purpose = finalCase.stage.ifBlank { keeper.purpose.ifBlank { "Scheduled Hearing" } },
+                            updatedAt = now,
+                        )
+                    )
+                    oldDateHearings.drop(1).forEach { dup ->
+                        db.hearingDao().softDeleteHearing(finalCase.chamberId, dup.id, now)
+                    }
+                } else {
+                    db.hearingDao().upsertHearing(
+                        HearingEntity(
+                            id = "hr_${UUID.randomUUID().toString().take(8)}",
+                            chamberId = finalCase.chamberId,
+                            caseId = finalCase.id,
+                            hearingDate = newNextDate,
+                            startTimeMinutes = 630,
+                            durationMinutes = 45,
+                            courtName = finalCase.courtName,
+                            courtNumber = finalCase.courtNumber,
+                            judgeName = finalCase.judgeName,
+                            purpose = finalCase.stage.ifBlank { "Scheduled Hearing" },
+                            createdAt = now,
+                            updatedAt = now,
+                        )
+                    )
+                }
+            } else {
+                // Next hearing date was cleared — drop stale unrecorded row on the old date
+                oldDateHearings.forEach { old ->
+                    db.hearingDao().softDeleteHearing(finalCase.chamberId, old.id, now)
+                }
+            }
+        } else if (newNextDate.isNotBlank()) {
             val existingHearings = db.hearingDao().getHearingsSnapshot(finalCase.chamberId)
             val alreadyListed = existingHearings.any {
-                it.caseId == finalCase.id && it.hearingDate == finalCase.nextHearingDate
+                it.caseId == finalCase.id && !it.isPersonalAppointment && it.hearingDate == newNextDate
             }
             if (!alreadyListed) {
                 val now = System.currentTimeMillis()
@@ -87,7 +155,7 @@ class AdvocateRepository(
                         id = "hr_${UUID.randomUUID().toString().take(8)}",
                         chamberId = finalCase.chamberId,
                         caseId = finalCase.id,
-                        hearingDate = finalCase.nextHearingDate,
+                        hearingDate = newNextDate,
                         startTimeMinutes = 630,
                         durationMinutes = 45,
                         courtName = finalCase.courtName,
@@ -294,39 +362,73 @@ class AdvocateRepository(
             .filter { it.caseId == caseEntity.id && !it.isPersonalAppointment }
             .sortedByDescending { it.hearingDate }
 
-        // Record what happened on the previous/today's hearing if note was entered
-        val prevHearing = existingForCase.firstOrNull { it.hearingDate <= nextDate }
-            ?: existingForCase.firstOrNull()
-        if (prevHearing != null && (businessRecorded.isNotBlank() || prevHearing.nextDateSet.isBlank())) {
-            val combinedBusiness = listOf(prevHearing.businessRecorded.trim(), businessRecorded.trim())
-                .filter { it.isNotBlank() }
-                .distinct()
-                .joinToString("\n")
+        // If the user is simply rescheduling the active date without recording business,
+        // move that unrecorded hearing row instead of leaving a ghost indicator on the old date.
+        val matchingOldUnrecorded = existingForCase.filter {
+            it.hearingDate == caseEntity.nextHearingDate &&
+                it.hearingDate != nextDate &&
+                it.businessRecorded.isBlank()
+        }
+        val alreadyOnNew = existingForCase.any { it.hearingDate == nextDate }
+        if (businessRecorded.isBlank() && matchingOldUnrecorded.isNotEmpty() && !alreadyOnNew) {
+            val moved = matchingOldUnrecorded.first()
             db.hearingDao().upsertHearing(
-                prevHearing.copy(
-                    businessRecorded = combinedBusiness,
-                    nextDateSet = nextDate,
+                moved.copy(
+                    hearingDate = nextDate,
+                    startTimeMinutes = startTimeMinutes,
+                    courtName = courtName.ifBlank { caseEntity.courtName },
+                    courtNumber = courtNumber.ifBlank { caseEntity.courtNumber },
+                    judgeName = judgeName.ifBlank { caseEntity.judgeName },
+                    purpose = purpose.ifBlank { caseEntity.stage.ifBlank { "Next Hearing" } },
                     updatedAt = now,
                 )
             )
-        }
+            matchingOldUnrecorded.drop(1).forEach { dup ->
+                db.hearingDao().softDeleteHearing(caseEntity.chamberId, dup.id, now)
+            }
+        } else {
+            // Record what happened on the previous/today's hearing if note was entered
+            val prevHearing = existingForCase.firstOrNull { it.hearingDate <= nextDate }
+                ?: existingForCase.firstOrNull()
+            if (prevHearing != null && (businessRecorded.isNotBlank() || prevHearing.nextDateSet.isBlank())) {
+                val combinedBusiness = listOf(prevHearing.businessRecorded.trim(), businessRecorded.trim())
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .joinToString("\n")
+                db.hearingDao().upsertHearing(
+                    prevHearing.copy(
+                        businessRecorded = combinedBusiness,
+                        nextDateSet = nextDate,
+                        updatedAt = now,
+                    )
+                )
+            }
 
-        // Always append a brand-new hearing row so full history grows every time a date is given
-        val newHearing = HearingEntity(
-            id = "hr_${UUID.randomUUID().toString().take(8)}",
-            chamberId = caseEntity.chamberId,
-            caseId = caseEntity.id,
-            hearingDate = nextDate,
-            startTimeMinutes = startTimeMinutes,
-            durationMinutes = 45,
-            courtName = courtName.ifBlank { caseEntity.courtName },
-            courtNumber = courtNumber.ifBlank { caseEntity.courtNumber },
-            judgeName = judgeName.ifBlank { caseEntity.judgeName },
-            purpose = purpose.ifBlank { caseEntity.stage.ifBlank { "Next Hearing" } },
-            createdAt = now,
-            updatedAt = now,
-        )
-        db.hearingDao().upsertHearing(newHearing)
+            // Append a new hearing row (or update existing one on that date) so full history grows
+            val existingNew = existingForCase.firstOrNull { it.hearingDate == nextDate }
+            val newHearing = (existingNew ?: HearingEntity(
+                id = "hr_${UUID.randomUUID().toString().take(8)}",
+                chamberId = caseEntity.chamberId,
+                caseId = caseEntity.id,
+                hearingDate = nextDate,
+                startTimeMinutes = startTimeMinutes,
+                durationMinutes = 45,
+                courtName = courtName.ifBlank { caseEntity.courtName },
+                courtNumber = courtNumber.ifBlank { caseEntity.courtNumber },
+                judgeName = judgeName.ifBlank { caseEntity.judgeName },
+                purpose = purpose.ifBlank { caseEntity.stage.ifBlank { "Next Hearing" } },
+                createdAt = now,
+                updatedAt = now,
+            )).copy(
+                startTimeMinutes = startTimeMinutes,
+                courtName = courtName.ifBlank { caseEntity.courtName },
+                courtNumber = courtNumber.ifBlank { caseEntity.courtNumber },
+                judgeName = judgeName.ifBlank { caseEntity.judgeName },
+                purpose = purpose.ifBlank { caseEntity.stage.ifBlank { "Next Hearing" } },
+                updatedAt = now,
+            )
+            db.hearingDao().upsertHearing(newHearing)
+        }
 
         // Update case's active next hearing date and stage
         db.caseDao().upsertCase(
@@ -378,6 +480,7 @@ class AdvocateRepository(
 
         offsets.forEach { offset ->
             val triggerMillis = when (offset) {
+                ReminderOffsetType.TWO_DAYS_BEFORE -> date.minusDays(2).toEpochMillisAt(9, 0)
                 ReminderOffsetType.ONE_DAY_BEFORE -> date.minusDays(1).toEpochMillisAt(19, 0)
                 ReminderOffsetType.MORNING_OF -> date.toEpochMillisAt(8, 0)
                 ReminderOffsetType.ONE_HOUR_BEFORE -> {
@@ -405,6 +508,98 @@ class AdvocateRepository(
             ReminderScheduler.schedule(context, reminder)
         }
         logAction(chamberId, actorId, actorName, "REMINDERS_SCHEDULED", "Hearing", hearing.id, "${offsets.size} reminders via ${channel.name}")
+    }
+
+    /**
+     * Automatically replaces & schedules a 2-day-before 9:00 AM WhatsApp reminder
+     * with the pre-filled hearing notice template for the linked client.
+     */
+    suspend fun scheduleAutoTwoDayWhatsAppReminder(
+        chamberId: String,
+        caseId: String,
+        advocateName: String,
+        defaultTimeText: String,
+        template: String,
+        appPreference: WhatsAppAppPreference,
+        actorId: String,
+        actorName: String,
+    ): Boolean {
+        val caseEntity = db.caseDao().getCasesSnapshot(chamberId).firstOrNull { it.id == caseId } ?: return false
+        val hearingDateIso = caseEntity.nextHearingDate.trim()
+        val hearingDate = AppDate.parseFlexible(hearingDateIso) ?: return false
+        val today = AppDate.today()
+        if (hearingDate < today) return false
+
+        val client = caseEntity.clientId?.let { cid ->
+            db.clientDao().getClientsSnapshot(chamberId).firstOrNull { it.id == cid }
+        }
+        val matchingHearing = db.hearingDao().getHearingsSnapshot(chamberId)
+            .filter { it.caseId == caseId && !it.isPersonalAppointment }
+            .sortedByDescending { it.hearingDate }
+            .firstOrNull { it.hearingDate == hearingDate.toIsoString() }
+
+        // Remove older unfired auto 2-day WhatsApp reminders for this case so reschedules stay clean.
+        val existingStale = db.taskAndReminderDao().getRemindersSnapshot(chamberId)
+            .filter {
+                it.caseId == caseId &&
+                    it.offsetType == ReminderOffsetType.TWO_DAYS_BEFORE.name &&
+                    it.channel == NotificationChannelType.WHATSAPP.name &&
+                    !it.isFired
+            }
+        existingStale.forEach { ReminderScheduler.cancel(context, it.id) }
+        db.taskAndReminderDao().deleteAutoTwoDayWhatsAppRemindersForCase(chamberId, caseId)
+
+        val message = WhatsAppHearingReminderHelper.buildMessageForCase(
+            caseEntity = caseEntity,
+            client = client,
+            hearing = matchingHearing,
+            advocateName = advocateName,
+            defaultTimeText = defaultTimeText,
+            template = template,
+        )
+        val phone = WhatsAppHearingReminderHelper.resolveClientWhatsAppPhone(caseEntity, client)
+        val triggerDate = hearingDate.minusDays(2)
+        val now = System.currentTimeMillis()
+        val computedTrigger = triggerDate.toEpochMillisAt(9, 0)
+        // Only auto-fire AlarmManager immediately if the 2-day window is still upcoming (or today within active hearing window).
+        val shouldScheduleAlarm = computedTrigger > now || hearingDate >= today
+        if (!shouldScheduleAlarm) return false
+
+        val reminder = ReminderEntity(
+            id = "rem_wa2_${caseId.takeLast(8)}_${hearingDate.toIsoString()}",
+            chamberId = chamberId,
+            caseId = caseId,
+            hearingId = matchingHearing?.id,
+            title = "WhatsApp Notice (2d): ${caseEntity.caseTitle}",
+            triggerAtMillis = if (computedTrigger > now) computedTrigger else now + 60_000L,
+            offsetType = ReminderOffsetType.TWO_DAYS_BEFORE.name,
+            channel = NotificationChannelType.WHATSAPP.name,
+            isEnabled = true,
+            isFired = false,
+            createdAt = now,
+            updatedAt = now,
+        )
+        db.taskAndReminderDao().upsertReminder(reminder)
+        // Only push immediate AlarmManager trigger if the 2-day mark is in the future (avoid surprising immediate buzz when adding today's/tomorrow's case; Home card shows those immediately!).
+        if (computedTrigger > now) {
+            ReminderScheduler.schedule(
+                context = context,
+                reminder = reminder,
+                whatsappPhone = phone,
+                whatsappMessage = message,
+                appPreference = appPreference,
+            )
+        }
+        logAction(
+            chamberId,
+            actorId,
+            actorName,
+            "WA_2DAY_REMINDER_AUTO_SET",
+            "Case",
+            caseId,
+            "Hearing ${hearingDate.toDisplayString()} • Alert ${triggerDate.toDisplayString()} 09:00 AM",
+        )
+        return true
     }
 
     suspend fun addNote(note: NoteEntity, actorId: String, actorName: String) {
@@ -455,6 +650,26 @@ class AdvocateRepository(
     suspend fun getDocumentsSnapshot(chamberId: String): List<DocumentEntity> {
         if (chamberId.isBlank()) return emptyList()
         return db.documentDao().getDocumentsSnapshot(chamberId)
+    }
+
+    suspend fun getPartiesForCaseSnapshot(chamberId: String, caseId: String): List<CasePartyEntity> {
+        if (chamberId.isBlank() || caseId.isBlank()) return emptyList()
+        return db.caseDao().getPartiesSnapshot(chamberId).filter { it.caseId == caseId }
+    }
+
+    suspend fun getOrdersForCaseSnapshot(chamberId: String, caseId: String): List<OrderEntity> {
+        if (chamberId.isBlank() || caseId.isBlank()) return emptyList()
+        return db.caseDao().getOrdersSnapshot(chamberId).filter { it.caseId == caseId }
+    }
+
+    suspend fun getNotesForCaseSnapshot(chamberId: String, caseId: String): List<NoteEntity> {
+        if (chamberId.isBlank() || caseId.isBlank()) return emptyList()
+        return db.noteDao().getNotesSnapshot(chamberId).filter { it.caseId == caseId }
+    }
+
+    suspend fun getHearingsForCaseSnapshot(chamberId: String, caseId: String): List<HearingEntity> {
+        if (chamberId.isBlank() || caseId.isBlank()) return emptyList()
+        return db.hearingDao().getHearingsSnapshot(chamberId).filter { it.caseId == caseId && !it.isPersonalAppointment }
     }
 
     suspend fun exportChamberBackupJson(chamberId: String, actorId: String, actorName: String): String {
