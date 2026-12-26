@@ -32,6 +32,7 @@ import com.example.cloud.GoogleDriveSyncClient
 import com.example.core.util.AppDate
 import com.example.core.util.AppUpdateInfo
 import com.example.documents.CasePdfExporter
+import com.example.documents.DraftPdfExporter
 import com.example.documents.PdfScannerHelper
 import com.example.documents.PendingPdfAttachment
 import com.example.domain.ClashDetector
@@ -1406,6 +1407,13 @@ class AdvocateViewModel(application: Application) : AndroidViewModel(application
         showMessage(if (pin.isNullOrBlank()) "App Lock disabled" else "4-digit PIN lock saved")
     }
     fun setBiometricEnabled(enabled: Boolean) = viewModelScope.launch { prefs.setBiometricEnabled(enabled) }
+    fun setCopyScreenshotProtectionEnabled(enabled: Boolean) = viewModelScope.launch {
+        DraftPdfExporter.copyProtectionEnabled = enabled
+        prefs.setCopyScreenshotProtectionEnabled(enabled)
+        showMessage(
+            if (enabled) "Screenshot & copy protection enabled" else "Screenshot & copy protection disabled"
+        )
+    }
     fun setEscalationChannel(channel: NotificationChannelType) = viewModelScope.launch { prefs.setEscalationChannel(channel) }
     fun setWaAutoReminderEnabled(enabled: Boolean) = viewModelScope.launch {
         prefs.setWaAutoReminderEnabled(enabled)

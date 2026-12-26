@@ -10,6 +10,7 @@ import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.FileOutputStream
@@ -20,9 +21,21 @@ import java.io.FileOutputStream
  */
 object DraftPdfExporter {
 
-    fun copyToClipboard(context: Context, label: String, text: String) {
-        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    @Volatile
+    var copyProtectionEnabled: Boolean = true
+
+    fun copyToClipboard(context: Context, label: String, text: String): Boolean {
+        if (copyProtectionEnabled) {
+            Toast.makeText(
+                context,
+                "Copy protection is enabled in Settings",
+                Toast.LENGTH_SHORT,
+            ).show()
+            return false
+        }
+        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
         cb.setPrimaryClip(ClipData.newPlainText(label, text))
+        return true
     }
 
     fun sharePlainText(context: Context, title: String, body: String) {

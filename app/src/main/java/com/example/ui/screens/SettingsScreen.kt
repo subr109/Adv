@@ -90,6 +90,7 @@ fun SettingsScreen(
     onDarkModeChange: (Boolean) -> Unit,
     onSetPin: (String?) -> Unit,
     onBiometricToggle: (Boolean) -> Unit,
+    onCopyScreenshotProtectionToggle: (Boolean) -> Unit = {},
     onEscalationChannelChange: (NotificationChannelType) -> Unit,
     onWaAutoReminderToggle: (Boolean) -> Unit = {},
     onWaAppPreferenceChange: (WhatsAppAppPreference) -> Unit = {},
@@ -226,6 +227,35 @@ fun SettingsScreen(
                             Text(strings.unlockWithBiometrics, style = MaterialTheme.typography.bodyMedium)
                             Switch(checked = settings.biometricEnabled, onCheckedChange = onBiometricToggle)
                         }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Filled.Shield, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = "Screenshot & Copy Protection",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = "Blocks screenshots, screen recording, Recents preview, and clipboard copy",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = settings.copyScreenshotProtectionEnabled,
+                            onCheckedChange = onCopyScreenshotProtectionToggle,
+                            modifier = Modifier.testTag("settings_copy_screenshot_protection_switch"),
+                        )
                     }
                 }
             }

@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.util.Log
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -27,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Home
@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -70,6 +71,7 @@ import com.example.core.i18n.LocalAppStrings
 import com.example.core.i18n.stringsFor
 import com.example.core.util.AppUpdateInfo
 import com.example.documents.CasePdfExporter
+import com.example.documents.DraftPdfExporter
 import com.example.documents.PdfScannerHelper
 import com.example.ui.AdvocateViewModel
 import com.example.ui.DriveSyncUiState
@@ -84,7 +86,6 @@ import com.example.ui.screens.AddCaseScreen
 import com.example.ui.screens.AgeCalculatorScreen
 import com.example.ui.screens.AppLockScreen
 import com.example.ui.screens.BengaliCalendarScreen
-import com.example.ui.screens.BillsScreen
 import com.example.ui.screens.CaseDetailScreen
 import com.example.ui.screens.CasesListScreen
 import com.example.ui.screens.ClientsScreen
@@ -131,7 +132,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private enum class MainTab { HOME, CASES, HEARINGS, NEWS, BILLS, CLIENTS, SETTINGS }
+private enum class MainTab { HOME, CASES, HEARINGS, NEWS, CLIENTS, SETTINGS }
 
 private sealed class AppSubRoute {
     data object None : AppSubRoute()
@@ -165,6 +166,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Enable screenshot & screen-recording protection immediately from first frame.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         enableEdgeToEdge()
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -359,6 +362,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            LaunchedEffect(state.settings.copyScreenshotProtectionEnabled) {
+                val enabled = state.settings.copyScreenshotProtectionEnabled
+                DraftPdfExporter.copyProtectionEnabled = enabled
+                if (enabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
             AdvocateDeskTheme(
                 darkTheme = state.settings.darkMode,
                 language = state.settings.language,
@@ -516,6 +529,7 @@ private fun AdvocateDeskMainShell(
     var pendingScanUri by remember { mutableStateOf<Uri?>(null) }
     var readyPdfFile by remember { mutableStateOf<Pair<File, String>?>(null) }
     var pendingSavePdfFile by remember { mutableStateOf<File?>(null) }
+    var caseSearchFocusTrigger by remember { mutableIntStateOf(0) }
 
     val savePdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
@@ -927,10 +941,9 @@ private fun AdvocateDeskMainShell(
         Triple(MainTab.CASES, strings.navCases, Icons.Filled.Gavel),
         Triple(MainTab.HEARINGS, "Hearings", Icons.Filled.CalendarMonth),
         Triple(MainTab.NEWS, "News", Icons.AutoMirrored.Filled.Article),
-        Triple(MainTab.BILLS, "Bills", Icons.Filled.AccountBalance),
+        Triple(MainTab.CLIENTS, strings.navClients, Icons.Filled.People),
     )
     val railNavItems = phoneNavItems + listOf(
-        Triple(MainTab.CLIENTS, strings.navClients, Icons.Filled.People),
         Triple(MainTab.SETTINGS, strings.navSettings, Icons.Filled.Settings),
     )
 
@@ -947,7 +960,6 @@ private fun AdvocateDeskMainShell(
                             MainTab.CASES -> strings.myCases
                             MainTab.HEARINGS -> "Hearings"
                             MainTab.NEWS -> "Legal News"
-                            MainTab.BILLS -> "Bills"
                             MainTab.CLIENTS -> strings.clientsTitle
                             MainTab.SETTINGS -> strings.settingsTitle
                         }
@@ -955,20 +967,6 @@ private fun AdvocateDeskMainShell(
                     },
                     actions = {
                         if (!useRail) {
-                            IconButton(
-                                onClick = { activeTab = MainTab.CLIENTS },
-                                modifier = Modifier.testTag("top_clients_btn"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.People,
-                                    contentDescription = strings.navClients,
-                                    tint = if (activeTab == MainTab.CLIENTS) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
                             IconButton(
                                 onClick = { activeTab = MainTab.SETTINGS },
                                 modifier = Modifier.testTag("top_settings_btn"),
@@ -1038,6 +1036,10 @@ private fun AdvocateDeskMainShell(
                             onOpenBengaliCalendar = { subRoute = AppSubRoute.BengaliCalendar },
                             onOpenAgeCalculator = { subRoute = AppSubRoute.AgeCalculator },
                             onOpenLibrary = { subRoute = AppSubRoute.AdvocateLibrary },
+                            onOpenCaseSearch = {
+                                caseSearchFocusTrigger++
+                                activeTab = MainTab.CASES
+                            },
                         )
                         MainTab.CASES -> CasesListScreen(
                             cases = state.cases,
@@ -1057,6 +1059,7 @@ private fun AdvocateDeskMainShell(
                                     readyPdfFile = file to "All Cases PDF Ready"
                                 }
                             },
+                            focusSearchTrigger = caseSearchFocusTrigger,
                         )
                         MainTab.HEARINGS -> HearingsScreen(
                             hearings = state.hearings,
@@ -1082,7 +1085,6 @@ private fun AdvocateDeskMainShell(
                             onOpenImportantLinks = { subRoute = AppSubRoute.ImportantLinks },
                             waAppPreference = state.settings.waAppPreference,
                         )
-                        MainTab.BILLS -> BillsScreen()
                         MainTab.CLIENTS -> ClientsScreen(
                             clients = state.clients,
                             cases = state.cases,
@@ -1097,6 +1099,7 @@ private fun AdvocateDeskMainShell(
                             onDarkModeChange = viewModel::setDarkMode,
                             onSetPin = viewModel::setAppLockPin,
                             onBiometricToggle = viewModel::setBiometricEnabled,
+                            onCopyScreenshotProtectionToggle = viewModel::setCopyScreenshotProtectionEnabled,
                             onEscalationChannelChange = viewModel::setEscalationChannel,
                             onUpdateProfile = viewModel::updateProfile,
                             onExportBackup = { viewModel.exportBackupAndShare(context) },

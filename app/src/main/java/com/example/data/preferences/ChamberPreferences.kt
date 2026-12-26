@@ -48,6 +48,7 @@ data class AppSettingsState(
     val waDefaultHearingTime: String = WhatsAppHearingReminderHelper.DEFAULT_TIME_TEXT,
     val waReminderTemplate: String = WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE,
     val bookmarkedNewsIds: Set<String> = emptySet(),
+    val copyScreenshotProtectionEnabled: Boolean = true,
 ) {
     val isAppLockEnabled: Boolean get() = pinHash.isNotEmpty()
     val isGoogleDriveConnected: Boolean get() = driveSyncEnabled && googleAccountEmail.isNotBlank()
@@ -89,6 +90,7 @@ class ChamberPreferences(private val context: Context) {
         val WA_DEFAULT_HEARING_TIME = stringPreferencesKey("wa_default_hearing_time")
         val WA_REMINDER_TEMPLATE = stringPreferencesKey("wa_reminder_template")
         val NEWS_BOOKMARKS = stringSetPreferencesKey("news_bookmarks")
+        val COPY_SCREENSHOT_PROTECTION = booleanPreferencesKey("copy_screenshot_protection")
     }
 
     val settingsFlow: Flow<AppSettingsState> = context.dataStore.data.map { prefs ->
@@ -128,6 +130,7 @@ class ChamberPreferences(private val context: Context) {
                 WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE
             } ?: WhatsAppHearingReminderHelper.DEFAULT_TEMPLATE,
             bookmarkedNewsIds = prefs[Keys.NEWS_BOOKMARKS] ?: emptySet(),
+            copyScreenshotProtectionEnabled = prefs[Keys.COPY_SCREENSHOT_PROTECTION] ?: true,
         )
     }
 
@@ -293,6 +296,12 @@ class ChamberPreferences(private val context: Context) {
                 current.remove(articleId)
             }
             prefs[Keys.NEWS_BOOKMARKS] = current
+        }
+    }
+
+    suspend fun setCopyScreenshotProtectionEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.COPY_SCREENSHOT_PROTECTION] = enabled
         }
     }
 

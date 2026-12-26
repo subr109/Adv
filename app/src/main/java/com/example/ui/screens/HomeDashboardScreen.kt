@@ -25,11 +25,10 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Cake
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -97,6 +96,7 @@ fun HomeDashboardScreen(
     onOpenBengaliCalendar: () -> Unit = {},
     onOpenAgeCalculator: () -> Unit = {},
     onOpenLibrary: () -> Unit = {},
+    onOpenCaseSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val strings = LocalAppStrings.current
@@ -332,18 +332,10 @@ fun HomeDashboardScreen(
                 }
                 item {
                     QuickActionChip(
-                        icon = Icons.Filled.NoteAdd,
-                        label = strings.addNote,
-                        onClick = onOpenQuickNote,
-                        testTag = "quick_add_note",
-                    )
-                }
-                item {
-                    QuickActionChip(
-                        icon = Icons.Filled.DocumentScanner,
-                        label = strings.scanDocument,
-                        onClick = onOpenScanDoc,
-                        testTag = "quick_scan_doc",
+                        icon = Icons.Filled.Search,
+                        label = "Case Search",
+                        onClick = onOpenCaseSearch,
+                        testTag = "quick_case_search",
                     )
                 }
                 item {
